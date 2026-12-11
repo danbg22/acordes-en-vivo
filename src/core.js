@@ -90,15 +90,17 @@ function repeatSmooth(bf,L=8,thr=0.82){
   return out;
 }
 function decodeBeats(bf,key,opt={}){
-  if(!bf.length)return [];if(opt.repeat)bf=repeatSmooth(bf);
+  if(!bf.length)return [];const hb=bf.some(x=>x.off);if(opt.repeat)bf=repeatSmooth(bf,hb?16:8);
+  const ew=hb?0.5:1;
   const tpl=[];for(let r=0;r<12;r++)QUAL.forEach((Q,q)=>{if(Q.noDetect)return;const v=new Array(12).fill(0);
     Q.iv.forEach((iv,j)=>v[(r+iv)%12]=j===3?0.75:1);tpl.push({r,q,v,w:Q.w,dia:key?isDiatonic(key,r,q):false});});
   const S=tpl.length+1,emit=bf.map(x=>{const row=new Float64Array(S);const bm=Math.max(...x.b)||1;
-    tpl.forEach((T_,s)=>{row[s]=corr(x.c,T_.v)*T_.w+0.12*x.b[T_.r]/bm+(T_.dia?(opt.dia??0.06):0);});row[S-1]=x.sil?3:0.2;return row;});
-  const pen=opt.pen??0.35;let delta=Float64Array.from(emit[0]);const bp=[];
+    tpl.forEach((T_,s)=>{row[s]=(corr(x.c,T_.v)*T_.w+0.12*x.b[T_.r]/bm+(T_.dia?(opt.dia??0.06):0))*ew;});row[S-1]=(x.sil?3:0.2)*ew;return row;});
+  const pen=opt.pen??(hb?0.3:0.35);let delta=Float64Array.from(emit[0]);const bp=[];
   for(let b=1;b<emit.length;b++){let mx=-Infinity,mi=0;for(let s=0;s<S;s++)if(delta[s]>mx){mx=delta[s];mi=s;}
     const nd=new Float64Array(S),ptr=new Int32Array(S);
-    for(let s=0;s<S;s++){if(delta[s]>=mx-pen){nd[s]=delta[s]+emit[b][s];ptr[s]=s;}else{nd[s]=mx-pen+emit[b][s];ptr[s]=mi;}}
+    const pb=bf[b].off?(opt.penOff??0.4):pen;
+    for(let s=0;s<S;s++){if(delta[s]>=mx-pb){nd[s]=delta[s]+emit[b][s];ptr[s]=s;}else{nd[s]=mx-pb+emit[b][s];ptr[s]=mi;}}
     delta=nd;bp.push(ptr);}
   let s=0;for(let i=1;i<S;i++)if(delta[i]>delta[s])s=i;
   const path=[s];for(let b=bp.length-1;b>=0;b--){s=bp[b][s];path.push(s);}path.reverse();
@@ -107,7 +109,10 @@ function decodeBeats(bf,key,opt={}){
     if(L_&&L_.root===r&&L_.q===q){L_.end=bf[b].e;L_.beats++;}else segs.push({start:bf[b].s,end:bf[b].e,root:r,q,beats:1,b0:b});});
   return segs;
 }
+// Ajustes elegidos con las canciones de prueba (tools/bench): medios pulsos, notas de la red sin emborronar, ataques, tempo
+const ANALYZE_DEF={half:1,direct:0.001,onW:6,pc:100,pw:0.7,tight:200};
 async function analyze(x,sr,onProgress=()=>{},opt={}){
+  opt=Object.assign({},ANALYZE_DEF,opt);
   const L=x.length, dur=L/sr;
   // ---- 1) Cromagrama: cuánta energía tiene cada una de las 12 notas en cada instante
   const N=4096,H=1024,fft=makeFFT(N),win=hann(N);
@@ -127,6 +132,7 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
     if(f%150===0){onProgress(0.05+0.45*f/F,'Escuchando las notas…');await tick();}
   }
   // ---- 1b) Opcional: notas detectadas por la red neuronal (Basic Pitch). Sustituyen o se mezclan con el cromagrama.
+  const chromaF=Float32Array.from(chroma),bassF=Float32Array.from(bass);
   if(opt.notes){const {post,fps}=opt.notes,sh=opt.notes.shift||0,P=post.length/88,mix=opt.mix??1;
     for(let f=0;f<F;f++){const tc=(f*H+N/2)/sr+sh,a=Math.max(0,Math.floor((tc-0.09)*fps)),b=Math.min(P,Math.ceil((tc+0.09)*fps));
       const c=new Float64Array(12),bs=new Float64Array(12);
@@ -146,12 +152,12 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
   // Tempo por autocorrelación
   let best=-1,bestLag=fps/2;
   for(let lag=Math.floor(60*fps/200);lag<=Math.ceil(60*fps/55);lag++){let s=0;for(let t=0;t+lag<T;t++)s+=on[t]*on[t+lag];s/=(T-lag);
-    const bpm=60*fps/lag, w=opt.bpmHint?Math.exp(-0.5*(Math.log2(bpm/opt.bpmHint)/0.15)**2):Math.exp(-0.5*(Math.log2(bpm/115)/0.9)**2);if(s*w>best){best=s*w;bestLag=lag;}}
+    const bpm=60*fps/lag, w=opt.bpmHint?Math.exp(-0.5*(Math.log2(bpm/opt.bpmHint)/0.15)**2):Math.exp(-0.5*(Math.log2(bpm/(opt.pc||115))/(opt.pw||0.9))**2);if(s*w>best){best=s*w;bestLag=lag;}}
   const bpm=60*fps/bestLag;
   // Pulsos por programación dinámica (Ellis 2007)
   const p=bestLag,score=new Float64Array(T),back=new Int32Array(T).fill(-1);
   for(let t=0;t<T;t++){let b=-Infinity,bi=-1;for(let q=t-Math.round(2*p);q<=t-Math.round(p/2);q++){if(q<0)continue;
-    const v=score[q]-400*Math.log((t-q)/p)**2;if(v>b){b=v;bi=q;}}score[t]=on[t]+(bi>=0?Math.max(0,b):0);back[t]=b>0?bi:-1;}
+    const v=score[q]-(opt.tight||400)*Math.log((t-q)/p)**2;if(v>b){b=v;bi=q;}}score[t]=on[t]+(bi>=0?Math.max(0,b):0);back[t]=b>0?bi:-1;}
   let end=T-1,bv=-Infinity;for(let t=Math.max(0,T-Math.round(p));t<T;t++)if(score[t]>bv){bv=score[t];end=t;}
   let beats=[];for(let t=end;t>=0;t=back[t])beats.push((t*h2+n2/2)/sr);beats.reverse();
   if(beats.length<4){beats=[];for(let t=0.25;t<dur;t+=0.5)beats.push(t);}
@@ -165,7 +171,9 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
   const tot=new Float64Array(12);for(let f=0;f<F;f++)for(let i=0;i<12;i++)tot[i]+=chroma[f*12+i];
   const key=detectKey(Array.from(tot));
   // ---- 4) Acordes por pulso: plantillas + suavizado (Viterbi)
-  const bounds=[0,...beats.filter(b=>b>0.15&&b<dur-0.15),dur];
+  let bounds=[0,...beats.filter(b=>b>0.15&&b<dur-0.15),dur];const isOff=new Uint8Array(bounds.length*2);
+  // Medios pulsos: un acorde puede entrar "anticipado" en el contratiempo (muy común en pop y música latina)
+  if(opt.half){const nb=[0];for(let i=1;i<bounds.length;i++){const a=bounds[i-1],b=bounds[i];if(i>1&&i<bounds.length-1||b-a>0.3){nb.push((a+b)/2);isOff[nb.length-1]=1;}nb.push(b);}bounds=nb;}
   const frameT=f=>(f*H+N/2)/sr, rmsMax=[...rms].sort((a,b)=>a-b)[Math.floor(F*0.95)]||1;
   // Rasgos por pulso: notas (c) y bajo (b) promediados dentro de cada pulso
   const bf=[];
@@ -173,14 +181,22 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
     const c=new Float64Array(12),bs=new Float64Array(12);let e=0,n=0;
     for(let f=0;f<F;f++){const t=frameT(f);if(t>=bounds[b]&&t<bounds[b+1]){for(let i=0;i<12;i++){c[i]+=chroma[f*12+i];bs[i]+=bass[f*12+i];}e+=rms[f];n++;}}
     if(!n){const f=Math.min(F-1,Math.max(0,Math.round((bounds[b]*sr-N/2)/H)));for(let i=0;i<12;i++){c[i]=chroma[f*12+i];bs[i]=bass[f*12+i];}e=rms[f];n=1;}
+    // Directo: las notas de la red (≈12 ms de resolución) se suman sólo dentro de este tramo, sin el emborronado de la ventana FFT
+    if(opt.direct&&opt.notes){const {post,fps:nf}=opt.notes,sh=opt.notes.shift||0,P=post.length/88,mix=opt.mix??1;
+      const a=Math.max(0,Math.floor((bounds[b]-sh)*nf)),z=Math.min(P,Math.ceil((bounds[b+1]-sh)*nf));
+      const nc=new Float64Array(12),nbs=new Float64Array(12),fc=new Float64Array(12),fb=new Float64Array(12);
+      const on_=opt.notes.on,ow=opt.onW||0;for(let i=a;i<z;i++)for(let k=0;k<88;k++){const v=post[i*88+k]+(on_&&ow?ow*on_[i*88+k]:0);if(v<0.05)continue;const m=21+k,pc=m%12;nc[pc]+=v;if(m<=52)nbs[pc]+=v*(1.5-(m-21)/31);}
+      let fn=0;for(let f=0;f<F;f++){const t=frameT(f);if(t>=bounds[b]-opt.direct&&t<bounds[b+1]+opt.direct){for(let i=0;i<12;i++){fc[i]+=chromaF[f*12+i];fb[i]+=bassF[f*12+i];}fn++;}}
+      const M=v=>Math.max(...v)||1,m1=M(nc),m2=M(fc),m3=M(nbs),m4=M(fb);
+      for(let i=0;i<12;i++){c[i]=mix*nc[i]/m1+(1-mix)*fc[i]/m2;bs[i]=(m3>1?mix*nbs[i]/m3:0)+(1-mix)*fb[i]/m4;}}
     const cm=Math.max(...c)||1,bm=Math.max(...bs)||1;
-    bf.push({s:bounds[b],e:bounds[b+1],c:Array.from(c,v=>Math.round(v/cm*100)/100),b:Array.from(bs,v=>Math.round(v/bm*100)/100),sil:e/n<rmsMax*0.04});
+    bf.push({s:bounds[b],e:bounds[b+1],off:isOff[b]?1:0,c:Array.from(c,v=>Math.round(v/cm*100)/100),b:Array.from(bs,v=>Math.round(v/bm*100)/100),sil:e/n<rmsMax*0.04});
   }
   const segs=decodeBeats(bf,key,opt);
   // Compás: elegir en qué pulso caen más cambios de acorde (asumimos 4/4)
-  const cnt=[0,0,0,0];segs.forEach(g=>cnt[g.b0%4]++);const phase=cnt.indexOf(Math.max(...cnt));
+  const cnt=[0,0,0,0];segs.forEach(g=>{const bi=opt.half?bf.slice(0,g.b0).filter(x=>!x.off).length:g.b0;cnt[bi%4]++;});const phase=cnt.indexOf(Math.max(...cnt));
   onProgress(1,'¡Listo!');
-  return {dur,bpm,beats:bounds.slice(1,-1),phase,key,segs,beatFeat:bf,chroma,chromaHop:H/sr,chromaOff:N/2/sr,frames:F};
+  return {dur,bpm,beats:bounds.slice(1,-1).filter((b,i)=>!isOff[i+1]),phase,key,segs,beatFeat:bf,chroma,chromaHop:H/sr,chromaOff:N/2/sr,frames:F};
 }
 
 // ---- Canción de demostración sintetizada (para probar sin archivo)

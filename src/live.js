@@ -128,33 +128,37 @@ function startCapture(srcNode){
   };
   refTimer=setInterval(()=>{if(run&&run.n-run.done>8*RSR)refine(run,false);},1000);
 }
+const pendingFinal=[];
 async function refine(r,final){
-  if(busy||!r||r.n<6*RSR||r.n===r.done)return;busy=true;
+  // Si ya está analizando, el último tramo de una escucha (pausa, salto, equipo lento) se guarda en cola y no se pierde
+  if(busy){if(final&&r&&!pendingFinal.includes(r))pendingFinal.push(r);return;}
+  if(!r||r.n<(final?3:6)*RSR||(r.n===r.done&&(!final||r.fin))){if(pendingFinal.length)refine(pendingFinal.shift(),true);return;}busy=true;
   try{const n=r.n,W=Math.min(n,75*RSR),off=n-W,t0=r.t0+off/RSR;
     // 1) Red neuronal sólo sobre lo nuevo (con 2 s de solape), guardando las notas ya calculadas
     let notes=null;
     if(!Ear.failed){const from=Math.max(0,Math.floor((r.postN/EAR_FPS-2)*RSR)),res=await Ear.notes(r.buf.slice(from,n));
       if(res){const fo=Math.round(from/RSR*EAR_FPS),F=res.post.length/88,keep=Math.max(0,r.postN-Math.round(EAR_FPS));
-        if(!r.post||r.post.length<(fo+F)*88){const np=new Float32Array(Math.ceil((fo+F)*88*1.5));if(r.post)np.set(r.post.subarray(0,r.postN*88));r.post=np;}
-        for(let i=0;i<F;i++)if(fo+i>=keep)r.post.set(res.post.subarray(i*88,i*88+88),(fo+i)*88);r.postN=fo+F;
-        const f0=Math.floor(off/RSR*EAR_FPS);notes={post:r.post.subarray(f0*88,r.postN*88),fps:EAR_FPS,shift:off/RSR-f0/EAR_FPS};}
+        if(!r.post||r.post.length<(fo+F)*88){const L=Math.ceil((fo+F)*88*1.5),np=new Float32Array(L),no=new Float32Array(L);if(r.post){np.set(r.post.subarray(0,r.postN*88));no.set(r.on.subarray(0,r.postN*88));}r.post=np;r.on=no;}
+        for(let i=0;i<F;i++)if(fo+i>=keep){r.post.set(res.post.subarray(i*88,i*88+88),(fo+i)*88);if(res.on)r.on.set(res.on.subarray(i*88,i*88+88),(fo+i)*88);}r.postN=fo+F;
+        const f0=Math.floor(off/RSR*EAR_FPS);notes={post:r.post.subarray(f0*88,r.postN*88),on:r.on.subarray(f0*88,r.postN*88),fps:EAR_FPS,shift:off/RSR-f0/EAR_FPS};}
       else Ear.failed=true;}
     // 2) Pulso + acordes (Viterbi) sobre la ventana, combinando cromagrama y notas de la red
-    // bpmHint: una vez conocido el tempo, no dejamos que una ventana lo confunda con el doble o la mitad (eso hacía que la rejilla cambiara de velocidad)
-    const o={bpmHint:song.bpm||undefined};if(notes){o.notes=notes;o.mix=EAR_MIX;}
+    // bpmHint: una vez conocido el tempo (con ≥25 s de audio), no dejamos que una ventana lo confunda con el doble o la mitad (eso hacía que la rejilla cambiara de velocidad)
+    const o={bpmHint:(W>=25*RSR&&song.bpm)||undefined};if(notes){o.notes=notes;o.mix=EAR_MIX;}
     const A=await analyze(half(r.buf.subarray(off,n)),RSR/2,()=>{},o);
     const lo=t0+(off>0?6:0),hi=t0+W/RSR-(final?0:2);
     song.beats=(song.beats||[]).filter(b=>b<lo||b>=hi).concat(A.beats.map(b=>t0+b).filter(b=>b>=lo&&b<hi)).sort((a,b)=>a-b);
     // Guardamos los rasgos de cada pulso (qué notas sonaban) con su hora en el video
     const nf=A.beatFeat.map(f=>({...f,s:+(t0+f.s).toFixed(3),e:+(t0+f.e).toFixed(3)})).filter(f=>f.s>=lo&&f.s<hi);
     song.feat=(song.feat||[]).filter(f=>f.s<lo||f.s>=hi).concat(nf).sort((a,b)=>a.s-b.s);
-    if(!song.bpm||Math.abs(Math.log2(A.bpm/song.bpm))<0.3)song.bpm=song.bpm?song.bpm*0.8+A.bpm*0.2:A.bpm;
-    redecode();r.done=n;song.ear=!!notes;}
-  catch(e){console.warn(e);}finally{busy=false;}
+    if(W<25*RSR)song.bpm=A.bpm; // con poco audio (o intro sin batería) el tempo aún no es fiable: no lo fijamos
+    else if(!song.bpm||Math.abs(Math.log2(A.bpm/song.bpm))<0.3)song.bpm=song.bpm?song.bpm*0.8+A.bpm*0.2:A.bpm;
+    redecode();r.done=n;if(final)r.fin=true;song.ear=!!notes;}
+  catch(e){console.warn(e);}finally{busy=false;if(pendingFinal.length)setTimeout(()=>refine(pendingFinal.shift(),true),0);}
 }
 // Volver a decidir los acordes de TODA la canción escuchada: si el estribillo vuelve, se compara con las veces anteriores
 // y se promedian, para que la misma parte reciba los mismos acordes (repeatSmooth en core.js)
-function redecode(){const F=song.feat||[];if(!F.length)return;const sm=repeatSmooth(F),runs=[];let a=0;
+function redecode(){const F=song.feat||[];if(!F.length)return;const sm=repeatSmooth(F,F.some(x=>x.off)?16:8),runs=[];let a=0;
   for(let i=1;i<=sm.length;i++)if(i===sm.length||sm[i].s-sm[i-1].e>1){runs.push(sm.slice(a,i));a=i;}
   const kc=key||song.key;for(const R of runs){const segs=decodeBeats(R,kc,{dia:LV().dia});
     integrate(R[0].s,R[R.length-1].e,segs.map(g=>({s:g.start,e:g.end,r:g.root,q:g.q,src:'beat'})).filter(g=>g.e-g.s>0.05));}}
@@ -225,7 +229,7 @@ $('#bplay').addEventListener('click',togglePlay);$('#bback').addEventListener('c
 $('#blisten').addEventListener('click',()=>{if(listenKind)stopListen();else listen(vid==='demo'?'demo':canTab?'tab':'mic');});
 document.addEventListener('keydown',e=>{if($('#lmode').hidden||!vid||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
   if(e.code==='Space'){e.preventDefault();togglePlay();}if(e.code==='ArrowLeft'){e.preventDefault();seekBy(-5);}if(e.code==='ArrowRight'){e.preventDefault();seekBy(5);}});
-const setSync=d=>{st.sync=Math.round(Math.max(-1.5,Math.min(1.5,(st.sync||0)+d))*10)/10;savePref();const v=(st.sync>0?'+':'')+st.sync.toFixed(1).replace('.',',');$('#bsyncv').textContent=v;$('#lsyncv').textContent=v+' s';lastIdx=null;};
+const setSync=(d,abs)=>{st.sync=Math.round(Math.max(-1.5,Math.min(1.5,abs?d:(st.sync||0)+d))*20)/20;savePref();const v=(st.sync>0?'+':'')+st.sync.toFixed(Math.abs(Math.round(st.sync*20))%2?2:1).replace('.',',');$('#bsyncv').textContent=v;$('#lsyncv').textContent=v+' s';lastIdx=null;};
 $('#bsyncm').addEventListener('click',()=>setSync(-0.1));$('#bsyncp').addEventListener('click',()=>setSync(0.1));$('#lsyncm').addEventListener('click',()=>setSync(-0.1));$('#lsyncp').addEventListener('click',()=>setSync(0.1));
 $('#lsearch').addEventListener('submit',e=>{e.preventDefault();search($('#lq').value);});
 $('#lres').addEventListener('click',e=>{const b=e.target.closest('.ytr');if(b)loadVideo(b.dataset.id,b.dataset.t);});
@@ -259,5 +263,20 @@ document.querySelectorAll('.mswitch button').forEach(b=>b.addEventListener('clic
 window.addEventListener('beforeunload',save);setInterval(save,10000);
 $('#lchroma').innerHTML=NOTES.map(n=>`<div class="cb"><i></i><span>${esc(st.sp?SOLFEO[n]:n)}</span></div>`).join('');
 setSync(0);requestAnimationFrame(frame);
-window.__acv=()=>({t:dtime(),gP,song}); // para pruebas automáticas
+// ---------- Ajuste tocando al pulso: comparamos tus toques con los pulsos detectados y corregimos el retraso del equipo
+let taps=[];
+function tap(){const msg=$('#ltapMsg'),B=song.beats||[];
+  if(!vplaying()||B.length<8){msg.textContent='Primero pon a sonar la canción con "Escuchar" activo unos 20 s.';return;}
+  const t=vtime();if(taps.length&&t-taps[taps.length-1]>3)taps=[];taps.push(t);
+  if(taps.length<8){msg.textContent=`${taps.length} de 8…`;return;}
+  // pulso más cercano; si aún no se ha analizado ese momento, se prolonga la rejilla con el tempo
+  const spb=60/(song.bpm||100),L=B[B.length-1];
+  const near=x=>{if(x>L+spb/2)return L+Math.round((x-L)/spb)*spb;let b=B[0];for(const y of B)if(Math.abs(y-x)<Math.abs(b-x))b=y;return b;};
+  const d=taps.slice(-8).map(x=>near(x)-x).sort((a,b)=>a-b);
+  const med=(d[3]+d[4])/2,spread=d[6]-d[1];taps=[];
+  if(spread>0.12||Math.abs(med)>1.5){msg.textContent='Los toques salieron irregulares; prueba otra vez.';return;}
+  setSync(med,true);msg.textContent=`Listo: sincronía ${st.sync>0?'+':''}${st.sync.toFixed(2).replace('.',',')} s`;}
+$('#ltap').addEventListener('click',tap);
+document.addEventListener('keydown',e=>{if(e.code!=='KeyT'||$('#lmode').hidden||!vid||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();tap();});
+window.__acv=()=>({t:dtime(),v:vtime(),gP,song,tap}); // para pruebas automáticas
 }

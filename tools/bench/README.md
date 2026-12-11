@@ -4,3 +4,10 @@
 - `bench.js`: compara el cromagrama clásico con la red neuronal sobre esas canciones (`npm i @spotify/basic-pitch @tensorflow/tfjs-node`). `node bench.js bench`
 - `bp-entry.js` + `tf-shim.js`: empaquetan TensorFlow.js + Basic Pitch para el navegador:
   `npx esbuild bp-entry.js --bundle --minify --format=iife --alias:@tensorflow/tfjs=./tf-shim.js --outfile=../../vendor/basic-pitch.bundle.js`
+
+## Set difícil y simulación del modo en vivo (2026-12-11)
+- `python3 gen_hard.py hard` — canciones con tempo que se mueve ±6 %, acordes anticipados medio pulso, intro sin batería.
+- `node cache.js hard` — guarda la salida de Basic Pitch (notas y ataques) en `cache/`.
+- `node ev.js [core.js] nombre hard` — pulso (F ±70 ms), acordes, cambios a <0,1 s y <0,25 s.
+- `HM=25 node livesim.js ../../src/core.js hard` — simula el modo en vivo (análisis cada 8 s + re-decisión global).
+Resultado (set difícil, simulación en vivo): cambios a <0,1 s 77,6 → 82,5 %, <0,25 s 80,7 → 86,4 %, acordes 89,5 → 90,0 %.
