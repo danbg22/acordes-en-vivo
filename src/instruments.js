@@ -3,8 +3,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>{t=Math.max(0,t);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');};
 let pref={};try{pref=JSON.parse(localStorage.getItem('acordes-pref')||'{}');}catch(e){}
-const st={inst:pref.inst||'guitar',sp:!!pref.sp,level:pref.level||'basico',tr:0,capo:0,mode:'orig',metro:false};
-const savePref=()=>{try{localStorage.setItem('acordes-pref',JSON.stringify({inst:st.inst,sp:st.sp,level:st.level}));}catch(e){}};
+const st={inst:pref.inst||'guitar',sp:!!pref.sp,level:pref.level||'basico',sync:+pref.sync||0,tr:0,capo:0,mode:'orig',metro:false};
+const savePref=()=>{try{localStorage.setItem('acordes-pref',JSON.stringify({inst:st.inst,sp:st.sp,level:st.level,sync:st.sync}));}catch(e){}};
 const nm=(r,q)=>chordName(r,q,st.sp);
 
 // ================= Guitarra =================

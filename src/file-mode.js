@@ -150,7 +150,7 @@ $('#capop').addEventListener('click',()=>{st.capo=Math.min(9,st.capo+1);renderAl
 $('#capoSug').addEventListener('click',e=>{st.capo=+e.target.dataset.c||0;renderAll();});
 $('#nameSel').addEventListener('change',e=>{st.sp=e.target.value==='sp';savePref();document.dispatchEvent(new Event('prefs'));});
 $('#metro').addEventListener('change',e=>{st.metro=e.target.checked;if(A)nextBeat=A.beats.findIndex(b=>b>=now());});
-document.addEventListener('keydown',e=>{if(!A||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+document.addEventListener('keydown',e=>{if(!A||document.getElementById('fmode').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
   if(e.code==='Space'){e.preventDefault();playing?pause():play();}
   if(e.code==='ArrowRight'&&view[curIdx+1])seek(view[curIdx+1].start+0.001);
   if(e.code==='ArrowLeft'&&curIdx>=0)seek(view[Math.max(0,now()-view[curIdx].start<1?curIdx-1:curIdx)].start+0.001);});

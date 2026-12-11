@@ -60,7 +60,7 @@ function roman(key,root,q){
 }
 const chordName=(root,q,sp)=>q<0?'N.C.':(sp?SOLFEO[NOTES[root]]:NOTES[root])+QUAL[q].s;
 
-async function analyze(x,sr,onProgress=()=>{}){
+async function analyze(x,sr,onProgress=()=>{},opt={}){
   const L=x.length, dur=L/sr;
   // ---- 1) Cromagrama: cuánta energía tiene cada una de las 12 notas en cada instante
   const N=4096,H=1024,fft=makeFFT(N),win=hann(N);
@@ -122,10 +122,10 @@ async function analyze(x,sr,onProgress=()=>{}){
     if(!n){const f=Math.min(F-1,Math.max(0,Math.round((bounds[b]*sr-N/2)/H)));for(let i=0;i<12;i++){c[i]=chroma[f*12+i];bs[i]=bass[f*12+i];}e=rms[f];n=1;}
     const bm=Math.max(...bs)||1,silent=e/n<rmsMax*0.04;
     const row=new Float64Array(S);
-    tpl.forEach((T_,s)=>{row[s]=corr(c,T_.v)*T_.w+0.12*bs[T_.r]/bm+(T_.dia?0.06:0);});
+    tpl.forEach((T_,s)=>{row[s]=corr(c,T_.v)*T_.w+0.12*bs[T_.r]/bm+(T_.dia?(opt.dia??0.06):0);});
     row[S-1]=silent?3:0.2; emit.push(row);
   }
-  const pen=0.35;let delta=Float64Array.from(emit[0]);const bp=[];
+  const pen=opt.pen??0.35;let delta=Float64Array.from(emit[0]);const bp=[];
   for(let b=1;b<emit.length;b++){let mx=-Infinity,mi=0;for(let s=0;s<S;s++)if(delta[s]>mx){mx=delta[s];mi=s;}
     const nd=new Float64Array(S),ptr=new Int32Array(S);
     for(let s=0;s<S;s++){if(delta[s]>=mx-pen){nd[s]=delta[s]+emit[b][s];ptr[s]=s;}else{nd[s]=mx-pen+emit[b][s];ptr[s]=mi;}}
