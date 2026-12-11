@@ -13,7 +13,8 @@ const Ear={ready:null,bp:null,
   // Si en este equipo la red va más lenta que la música, en vivo se desactiva y queda el método clásico.
   async notes(x,onPct,force){await this.load();if(!this.bp||(this.slow&&!force))return null;const fr=[],t0=performance.now();
     try{await this.bp.evaluateModel(x,f=>{for(const r of f)fr.push(r);},p=>onPct&&onPct(p));}catch(e){console.warn(e);return null;}
-    const speed=(x.length/EAR_SR)/((performance.now()-t0)/1000);if(x.length>EAR_SR*4&&speed<1.5){this.slow=true;console.warn('Oído neuronal lento en este equipo (x'+speed.toFixed(1)+')');}
+    const speed=(x.length/EAR_SR)/((performance.now()-t0)/1000);if(this.warm&&x.length>EAR_SR*4&&speed<1.5){this.slow=true;console.warn('Oído neuronal lento en este equipo (x'+speed.toFixed(1)+')');}
+    this.warm=true; // la primera vez incluye preparar la tarjeta gráfica: no cuenta para medir la velocidad
     const post=new Float32Array(fr.length*88);fr.forEach((f,i)=>post.set(f,i*88));return {post,fps:EAR_FPS};}
 };
 const half=x=>{const y=new Float32Array(x.length>>1);for(let i=0;i<y.length;i++)y[i]=(x[2*i]+x[2*i+1])/2;return y;};
