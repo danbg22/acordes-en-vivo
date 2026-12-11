@@ -40,7 +40,7 @@ function findRes(){
     if(n&&d===7&&QUAL[s.q].fam==='M'&&dn===0)add('aut','Cadencia auténtica (V → I)','La dominante resuelve en la tónica: la sensación de "llegar a casa".',s.start);
     if(n&&d===5&&dn===0)add('plag','Cadencia plagal (IV → I)','Del cuarto grado a la tónica: el "amén" de la música de iglesia, muy usado en rock.',s.start);
     if(n&&d===7&&QUAL[s.q].fam==='M'&&((k.mode==='mayor'&&b==='9m')||(k.mode==='menor'&&b==='8M')))add('rota','Cadencia rota (V → vi)','La dominante "engaña" al oído y va a un acorde distinto de la tónica.',s.start);
-    if(n&&QUAL[s.q].fam==='M'&&!isDiatonic(k,s.root,s.q)&&n.root===(s.root+5)%12&&isDiatonic(k,n.root,n.q))add('sec','Dominante secundaria',`Un acorde que no pertenece a la tonalidad pero funciona como "V" del siguiente (por ejemplo ${NOTES[s.root]} → ${NOTES[n.root]}).`,s.start);
+    if(n&&QUAL[s.q].fam==='M'&&!isDiatonic(k,s.root,s.q)&&n.root===(s.root+5)%12&&isDiatonic(k,n.root,n.q))add('sec','Dominante secundaria',`Un acorde que no pertenece a la tonalidad pero funciona como "V" del siguiente (por ejemplo ${pcName(s.root)} → ${pcName(n.root)}).`,s.start);
     if(k.mode==='mayor'&&!isDiatonic(k,s.root,s.q)&&((QUAL[s.q].fam==='M'&&[3,8,10].includes(d))||(QUAL[s.q].fam==='m'&&d===5)))add('mix','Intercambio modal (acorde prestado)','Un acorde tomado de la tonalidad menor paralela (bIII, iv, bVI o bVII). Da un color nostálgico o épico.',s.start);
     if(n&&s.q===6&&n.root===s.root)add('sus','Suspensión que resuelve','El acorde sus4 retrasa la tercera y luego resuelve al acorde mayor.',s.start);});
   return Object.values(out);
@@ -50,7 +50,7 @@ function capoSuggest(){const u=[...new Set(view.filter(s=>s.q>=0).map(s=>s.root+
 
 // ================= Pintar la interfaz =================
 function renderAll(){
-  view=buildView();curIdx=-1;
+  setSpell({tonic:(A.key.tonic+st.tr+12)%12,mode:A.key.mode});view=buildView();curIdx=-1;
   const lane=$('#lane'),pps=70;lane.style.width=Math.ceil(A.dur*pps)+'px';
   lane.innerHTML=view.map((s,i)=>`<button class="seg${s.q<0?' ncs':''}${s.sub?' sub':''}${isPass(s)?' pass':''}" data-i="${i}" style="left:${s.start*pps}px;width:${Math.max(2,(s.end-s.start)*pps-3)}px"><b>${esc(nm(s.root,s.q))}</b><small>${s.q<0?'':esc(roman(A.key,(s.root-st.tr+12)%12,s.q))}</small></button>`).join('')+'<div id="ph" class="ph"></div>';
   const k=A.key,tk=(k.tonic+st.tr)%12,scale=(k.mode==='mayor'?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10]).map(i=>(tk+i)%12);
@@ -59,7 +59,7 @@ function renderAll(){
   $('#keyCard').innerHTML=`<h3>Tonalidad y pulso</h3><div class="big">${esc(nm(tk,k.mode==='mayor'?0:1).replace(/m$/,''))} ${k.mode}</div>
    <div class="meter"><i style="width:${conf}%"></i></div><p class="sm">Seguridad ${conf}% · alternativa: ${esc(nm((k.alt.tonic+st.tr)%12,0).replace(/m$/,''))} ${k.alt.mode}</p>
    <p><b>${Math.round(A.bpm)} BPM</b> · compás de 4/4 (supuesto) · ${view.filter(s=>s.q>=0).length} cambios de acorde</p>
-   <p class="sm">Escala: ${scale.map(p=>esc(st.sp?SOLFEO[NOTES[p]]:NOTES[p])).join(' · ')}</p>
+   <p class="sm">Escala: ${scale.map(p=>esc(st.sp?SOLFEO[pcName(p)]:pcName(p))).join(' · ')}</p>
    <p class="sm">Acordes de la tonalidad (toca para escuchar):</p><div class="chips">${dia.map(c=>`<button class="chip" data-r="${c.root}" data-q="${c.q}">${esc(nm(c.root,c.q))}</button>`).join('')}</div>`;
   const res=findRes();
   $('#resCard').innerHTML=`<h3>Recursos musicales detectados</h3>`+(res.length?res.map(r=>`<div class="res"><b>${esc(r.t)}</b> <span class="cnt">×${r.times.length}</span><p class="sm">${esc(r.d)}</p><div class="chips">${r.times.slice(0,6).map(t=>`<button class="chip go" data-t="${t}">${fmt(t)}</button>`).join('')}</div></div>`).join(''):'<p class="sm">No se encontraron patrones conocidos todavía.</p>');
@@ -115,6 +115,7 @@ async function runAnalysis(mono,sr,name){
   $('#prog').hidden=false;const bar=$('#prog i'),lab=$('#prog span');
   try{A=await analyze(mono,sr,(p,m)=>{bar.style.width=(p*100)+'%';lab.textContent=m;});}
   catch(e){lab.textContent='No se pudo analizar este audio: '+e.message;return;}
+  {const kc=keyFromChords(A.segs);if(kc)A.key={...A.key,...kc,ranking:A.key.ranking};}
   songName=name;st.tr=0;st.capo=0;offset=0;$('#app').hidden=false;$('#prog').hidden=true;renderAll();
 }
 async function loadFile(file){

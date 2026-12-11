@@ -138,3 +138,9 @@ body.hasbar{padding-bottom:84px}
 :root{--barh:76px}.gridw{position:sticky;bottom:var(--barh);z-index:4}
 @media(max-width:600px){:root{--barh:68px}.lnow{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;align-items:end}.lnow .lbl{grid-column:1/-1}
  .lnow .next{grid-column:1/-1;margin-top:6px}.lnow .info{align-self:center}.lst .note{display:none}.cell{width:52px;height:56px}.cgrid{min-height:56px}.gridw{padding:8px 0}}
+
+/* cuadrícula con línea de reproducción fija */
+.gridw{overflow:hidden;position:sticky}.cgrid{padding:0;will-change:transform}
+.gph{position:absolute;top:8px;bottom:8px;left:30%;width:3px;margin-left:-1px;background:var(--acc);border-radius:2px;z-index:3;pointer-events:none;box-shadow:0 0 0 2px var(--soft)}
+.cell.cur{background:#ffe3db;color:var(--ink)}.cell.cur b{color:var(--ink)}
+:root[data-theme=dark] .cell.cur,.cell.cur{background:light-dark(#ffe3db,#4a2a22)}

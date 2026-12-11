@@ -1,6 +1,13 @@
 // ===== Núcleo de análisis musical (sin DOM) =====
 const NOTES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
-const SOLFEO = {C:'Do','C#':'Do#',D:'Re',Eb:'Mib',E:'Mi',F:'Fa','F#':'Fa#',G:'Sol',Ab:'Lab',A:'La',Bb:'Sib',B:'Si'};
+const SOLFEO = {C:'Do','C#':'Do#',Db:'Reb',D:'Re','D#':'Re#',Eb:'Mib',E:'Mi',F:'Fa','F#':'Fa#',Gb:'Solb',G:'Sol','G#':'Sol#',Ab:'Lab',A:'La','A#':'La#',Bb:'Sib',B:'Si'};
+// Ortografía según la tonalidad: en Si mayor se escribe D#m, no Ebm
+const NOTES_S=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],NOTES_F=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+let SPELL=null;
+function setSpell(key){if(!key){SPELL=null;return;}const t=key.tonic,maj=key.mode==='mayor';
+  const sharp=maj?[7,2,9,4,11,6,1]:[4,11,6,1,8,3,10],flat=maj?[5,10,3,8]:[2,7,0,5];
+  SPELL=sharp.includes(t)?NOTES_S:flat.includes(t)?NOTES_F:null;}
+const pcName=r=>(SPELL||NOTES)[r];
 // Calidades de acorde: intervalos en semitonos desde la raíz
 const QUAL = [
   {s:'',    iv:[0,4,7],    w:1,    fam:'M', name:'mayor'},
@@ -58,7 +65,15 @@ function roman(key,root,q){
   const suf={'':'','m':'','7':'7','maj7':'maj7','m7':'7','dim':'°','sus4':'sus4','m7b5':'ø7'}[Q.s];
   return r+suf;
 }
-const chordName=(root,q,sp)=>q<0?'N.C.':(sp?SOLFEO[NOTES[root]]:NOTES[root])+QUAL[q].s;
+const chordName=(root,q,sp)=>q<0?'N.C.':(sp?SOLFEO[pcName(root)]:pcName(root))+QUAL[q].s;
+// Tonalidad a partir de los acordes (más fiable que las notas sueltas cuando ya hay acordes):
+// gana la tonalidad que explica más tiempo de música con sus acordes propios y que más tiempo pasa en su tónica.
+function keyFromChords(segs){let tot=0;for(const s of segs)if(s.q>=0)tot+=s.end-s.start;if(tot<20)return null;let best=null;
+  for(let t=0;t<12;t++)for(const mode of ['mayor','menor']){const k={tonic:t,mode};let sc=0;
+    for(const s of segs){if(s.q<0)continue;const d=s.end-s.start,g=(s.root-t+12)%12,f=QUAL[s.q].fam;
+      sc+=d*(isDiatonic(k,s.root,s.q)?1:-0.4);if(g===0&&f===(mode==='mayor'?'M':'m'))sc+=d*0.7;if(g===7&&f==='M')sc+=d*0.2;}
+    if(!best||sc>best.sc)best={...k,sc};}
+  return {tonic:best.tonic,mode:best.mode,score:0.9,alt:{tonic:(best.tonic+(best.mode==='mayor'?9:3))%12,mode:best.mode==='mayor'?'menor':'mayor',score:0}};}
 
 async function analyze(x,sr,onProgress=()=>{},opt={}){
   const L=x.length, dur=L/sr;
@@ -163,4 +178,4 @@ function demoSong(sr=22050,spec,bpm=96){
   let m=0;for(const v of x)m=Math.max(m,Math.abs(v));for(let i=0;i<x.length;i++)x[i]*=0.8/m;
   return {x,sr,prog,bpm,items};
 }
-if(typeof module!=='undefined')module.exports={analyze,demoSong,chordName,roman,NOTES,QUAL,QI,isDiatonic,detectKey};
+if(typeof module!=='undefined')module.exports={keyFromChords,setSpell,analyze,demoSong,chordName,roman,NOTES,QUAL,QI,isDiatonic,detectKey};

@@ -67,11 +67,16 @@ function stopListen(){clearInterval(timer);timer=null;clearInterval(refTimer);re
 function setListenUI(){const on=!!listenKind;$('#lstop').hidden=!on;document.querySelectorAll('.lsrc').forEach(b=>b.hidden=on);if(!canTab)$('#ltab').hidden=true;
   $('#blisten').textContent=on?'Parar':'Escuchar';$('#blisten').title=on?'Dejar de escuchar':'Escuchar el audio y sacar acordes';$('#blisten').classList.toggle('on',on);
   $('#lmsg').textContent=on?({tab:'Escuchando el audio de esta pestaña…',mic:'Escuchando por el micrófono… (sube el volumen de los parlantes)',demo:'Escuchando la demo en vivo…'})[listenKind]:'';}
-// El reproductor de YouTube informa el tiempo a saltos (~4 veces por segundo): entre medias lo interpolamos con el reloj.
-let lastRep=-1,lastRepAt=0;
+// El reproductor de YouTube informa el tiempo a saltos (~4 veces por segundo). Llevamos un reloj propio que avanza
+// suave, nunca retrocede salvo que saltes en el video, y se corrige poco a poco cuando YouTube da un dato nuevo.
+let clk=0,clkAt=0,lastRaw=-1;
 function vtime(){if(listenKind==='demo'||vid==='demo')return actx?actx.currentTime-demoT0:0;
-  let t=0;try{t=player&&player.getCurrentTime?player.getCurrentTime():0;}catch(e){}
-  const now=performance.now()/1000;if(vplaying()){if(t!==lastRep){lastRep=t;lastRepAt=now;}else t=lastRep+Math.min(1,now-lastRepAt);}else{lastRep=t;lastRepAt=now;}return t;}
+  let raw=0;try{raw=player&&player.getCurrentTime?player.getCurrentTime():0;}catch(e){}
+  const now=performance.now()/1000;
+  if(!vplaying()){clk=raw;clkAt=now;lastRaw=raw;return clk;}
+  const pred=clk+Math.min(0.5,now-clkAt);clkAt=now;
+  if(raw!==lastRaw){lastRaw=raw;const d=raw-pred;clk=Math.abs(d)>0.6?raw:Math.max(clk,pred+d*0.3);}else clk=pred;
+  return clk;}
 const dtime=()=>vtime()+(st.sync||0); // tiempo para mostrar (con ajuste de sincronía)
 function vplaying(){if(listenKind==='demo')return true;if(vid==='demo')return false;try{return player&&player.getPlayerState&&player.getPlayerState()===1;}catch(e){return false;}}
 
@@ -82,7 +87,7 @@ function step(){
   for(let i=0;i<12;i++){c[i]=Math.sqrt(c[i]);b[i]=Math.sqrt(b[i]);}
   const silent=peak<-75,cm=Math.max(...c)||1,bm=Math.max(...b)||1,L=LV(),a=L.alpha;
   for(let i=0;i<12;i++){ema[i]=(1-a)*ema[i]+a*(silent?0:c[i]/cm);bema[i]=(1-a)*bema[i]+a*(silent?0:b[i]/bm);if(!silent)tot[i]+=c[i]/cm;}
-  if(tot.reduce((x,v)=>x+v,0)>30)key=detectKey(Array.from(tot));
+  if(tot.reduce((x,v)=>x+v,0)>30&&!(song.key&&song.key.score===0.9))key=detectKey(Array.from(tot));
   // Puntuar cada acorde posible
   const em=Math.max(...ema),bmax=Math.max(...bema)||1,sc=new Float64Array(TPL.length).fill(-Infinity);let best=-1;
   if(em>0.15)TPL.forEach((t,i)=>{if(L.triads&&![0,1,5].includes(t.q))return;
@@ -161,21 +166,25 @@ function frame(){
     $('#btime').textContent=fmt(vtime());const pl=vplaying();
     if(pl!==lastPlay){lastPlay=pl;$('#bplay').innerHTML=pl?'<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>':'<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>';}
     renderGrid();
+    // Cuadrícula que se desliza suave bajo una línea fija (no salta de casilla en casilla)
     const C=gCells,w=$('#llaneWrap');let k=-1;for(let a=0,b=C.length-1;a<=b;){const m=(a+b)>>1;if(C[m].s<=t){k=m;a=m+1;}else b=m-1;}
-    if(k!==curCell){const old=w.querySelector('.cell.cur');if(old)old.classList.remove('cur');const el=w.querySelector(`.cell[data-j="${k}"]`);if(el)el.classList.add('cur');curCell=k;
-      if(el&&pl)w.scrollTo({left:el.offsetLeft-w.clientWidth*0.3,behavior:'smooth'});}
+    if(k!==curCell){const old=w.querySelector('.cell.cur');if(old)old.classList.remove('cur');const el=w.querySelector(`.cell[data-j="${k}"]`);if(el)el.classList.add('cur');curCell=k;}
+    if(C.length){const W=cellW(),c=C[Math.max(0,k)],f=k<0?0:Math.max(0,Math.min(1,(t-c.s)/Math.max(0.05,c.e-c.s)));
+      const x=(Math.max(0,k)+f)*W,ph=w.clientWidth*0.3;if(pl)pan=0;$('#llane').style.transform=`translate3d(${(ph-x+pan).toFixed(1)}px,0,0)`;}
   }
   requestAnimationFrame(frame);
 }
 const L_q=q=>LV().triads?triadQ(q):q;
 let vCache=null,vKey='';
 function viewSegs(){const k=(song.ver||0)+':'+song.segs.length+st.level;
-  if(k!==vKey){vKey=k;const md=song.bpm?LV().beats*60/song.bpm*0.85:LV().live;
+  if(k!==vKey){vKey=k;const kc=keyFromChords(song.segs.map(g=>({start:g.s,end:g.e,root:g.r,q:g.q})));if(kc){key=kc;song.key=kc;}setSpell(key);const md=song.bpm?LV().beats*60/song.bpm*0.85:LV().live;
     vCache=simplifySegs(song.segs.filter(g=>g.e-g.s>0.12||g.src==='user').map(g=>({start:g.s,end:g.e,root:g.r,q:g.q,user:g.src==='user'})),md,LV().triads);}return vCache;}
 // ---------- Cuadrícula de tiempos (cada casilla = un pulso, 4 por compás): los nombres nunca se cortan
-let gCells=[],gKey='';
+let gCells=[],gKey='',cw=0,pan=0,drag=null,moved=false;
+const cellW=()=>cw||(cw=($('#llane .cell')||{}).offsetWidth||58);
+window.addEventListener('resize',()=>{cw=0;});
 function renderGrid(){
-  const V=viewSegs(),k=vKey+'|'+(song.beats||[]).length+'|'+st.sp+'|'+(V.length?V[V.length-1].end.toFixed(1):0);if(k===gKey)return;gKey=k;curCell=-1;
+  const V=viewSegs(),k=vKey+'|'+(song.beats||[]).length+'|'+st.sp+'|'+(V.length?V[V.length-1].end.toFixed(1):0);if(k===gKey)return;gKey=k;curCell=-1;cw=0;
   if(!V.length){gCells=[];$('#llane').innerHTML='<p class="sm gempty">Aquí irán apareciendo los acordes, compás a compás.</p>';return;}
   const end=V[V.length-1].end,spb=60/(song.bpm||100),B=(song.beats||[]).filter(b=>b<end),pts=[];let t=0,p=0;
   while(t<end-0.05){pts.push(t);while(p<B.length&&B[p]<=t+spb*0.5)p++;t=(p<B.length&&B[p]-t<=spb*1.5)?B[p]:t+spb;}
@@ -198,7 +207,12 @@ $('#bsyncm').addEventListener('click',()=>setSync(-0.1));$('#bsyncp').addEventLi
 $('#lsearch').addEventListener('submit',e=>{e.preventDefault();search($('#lq').value);});
 $('#lres').addEventListener('click',e=>{const b=e.target.closest('.ytr');if(b)loadVideo(b.dataset.id,b.dataset.t);});
 let editing=false,edSeg=null;
-$('#llane').addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b)return;const c=gCells[+b.dataset.j];if(!c)return;
+// Con la canción en pausa puedes arrastrar o usar la rueda para mirar la cuadrícula
+const gw=$('#llaneWrap');gw.addEventListener('wheel',e=>{if(vplaying())return;e.preventDefault();pan-=(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY);},{passive:false});
+gw.addEventListener('pointerdown',e=>{drag={x:e.clientX,p:pan};moved=false;});
+window.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>6)moved=true;if(moved)pan=drag.p+dx;});
+window.addEventListener('pointerup',()=>{drag=null;});
+$('#llane').addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b||moved)return;const c=gCells[+b.dataset.j];if(!c)return;
   if(editing){edSeg={s:c.g.start,e:c.g.end};$('#ledR').innerHTML=NOTES.map((n,i)=>`<option value="${i}">${esc(st.sp?SOLFEO[n]:n)}</option>`).join('');
     $('#ledQ').innerHTML=QUAL.map((Q,i)=>`<option value="${i}">${esc(Q.s||'mayor')} · ${esc(Q.name)}</option>`).join('')+'<option value="-1">Sin acorde (N.C.)</option>';
     $('#ledR').value=Math.max(0,c.g.root);$('#ledQ').value=c.g.q;$('#led').hidden=false;$('#ledT').textContent=`${nm(c.g.root,c.g.q)} de ${fmt(edSeg.s)} a ${fmt(edSeg.e)}`;$('#led').scrollIntoView({block:'nearest'});return;}
