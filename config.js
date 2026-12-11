@@ -3,5 +3,5 @@
 // Es normal que esta clave sea visible (la usa el navegador), pero en Google Cloud
 // hay que RESTRINGIRLA a la dirección de esta web y sólo a "YouTube Data API v3".
 window.APP_CONFIG = {
-  youtubeApiKey: ''
+  youtubeApiKey: 'AIzaSyCgNhh0daw47wrB3nsReE-628xUOT_rXeY'
 };
