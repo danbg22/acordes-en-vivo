@@ -35,6 +35,8 @@
    <label class="ctl" style="color:#a7abb4">Notas <select id="lnameSel"><option value="en">C D E</option><option value="sp">Do Re Mi</option></select></label></div></div>
  </section>
  <div class="lanew" id="llaneWrap"><div class="lane" id="llane"></div></div>
+ <section class="band ledbar"><button id="ledit" class="btn" aria-pressed="false">Corregir acordes</button><span class="sm">Activa esto y toca un acorde de la cinta para cambiarlo. Tu corrección queda guardada para este video.</span>
+  <div id="led" class="led" hidden><b id="ledT"></b><label>Nota <select id="ledR"></select></label><label>Tipo <select id="ledQ"></select></label><button id="ledSave" class="btn primary">Guardar</button><button id="ledCancel" class="btn">Cancelar</button></div></section>
  <section class="band"><details><summary>Configuración: clave de YouTube</summary>
   <p class="sm">Para buscar por nombre hace falta una clave gratuita de la API de YouTube. Si quien publicó la app ya la puso en <code>config.js</code>, no necesitas nada. Si no, puedes pegar la tuya aquí: se guarda sólo en este navegador.</p>
   <form id="lkeyForm" class="lsearch"><input id="lkeyIn" type="password" placeholder="Clave de API (AIza…)" aria-label="Clave de API de YouTube" autocomplete="off"><button class="btn">Guardar</button></form><p id="lkeyMsg" class="sm"></p></details></section>

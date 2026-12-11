@@ -106,20 +106,20 @@ const NOTE_TXT={guitar:'Números = dedo (1 índice … 4 meñique). × = no toca
 // beats: duración mínima de un acorde (en tiempos) · live: lo mismo en segundos para el modo en vivo
 // thr: cuánta "evidencia" necesita un acorde nuevo para reemplazar al actual en vivo · alpha: suavizado
 const LEVELS={
- basico:{t:'Básico',beats:4,live:1.8,thr:1.1,alpha:0.2,hold:0.8,lag:0.75,triads:true,dia:0.12,d:'Un acorde por compás como mucho, sólo mayores y menores. Para tocar sin perderse.'},
- intermedio:{t:'Intermedio',beats:2,live:0.9,thr:0.7,alpha:0.25,hold:0.5,lag:0.55,triads:false,dia:0.08,d:'Hasta dos acordes por compás, con séptimas.'},
- completo:{t:'Completo',beats:1,live:0.35,thr:0.3,alpha:0.32,hold:0.2,lag:0.4,triads:false,dia:0.05,d:'Todo lo que se detecta. Los acordes de paso (muy cortos) se ven pequeños y en gris.'}};
+ basico:{t:'Básico',beats:2,live:0.9,thr:0.8,alpha:0.22,hold:0.5,lag:0.6,triads:true,dia:0.1,d:'Acordes que duran al menos dos tiempos, sólo mayores y menores. Para tocar sin perderse.'},
+ intermedio:{t:'Intermedio',beats:1,live:0.5,thr:0.5,alpha:0.27,hold:0.3,lag:0.5,triads:false,dia:0.07,d:'Todos los acordes que duran al menos un tiempo, con séptimas.'},
+ completo:{t:'Completo',beats:0.5,live:0.25,thr:0.3,alpha:0.32,hold:0.2,lag:0.4,triads:false,dia:0.05,d:'Todo lo que se detecta. Los acordes muy cortos (de paso) se ven pequeños y en gris.'}};
 const LV=()=>LEVELS[st.level]||LEVELS.basico;
 const triadQ=q=>q<0?q:({2:0,3:0,4:1,6:0,7:5}[q]??q);
 function mergeSame(v){const o=[];for(const s of v){const L=o[o.length-1];if(L&&L.root===s.root&&L.q===s.q){L.end=s.end;}else o.push({...s});}return o;}
 // Quita los acordes más cortos que minDur: cada uno se absorbe en el vecino más largo
 function simplifySegs(segs,minDur,triads){
   let v=mergeSame(segs.map(s=>({...s,q:triads?triadQ(s.q):s.q})));
-  for(;;){let mi=-1,md=Infinity;v.forEach((s,i)=>{const d=s.end-s.start;if(d<minDur&&d<md&&v.length>1){md=d;mi=i;}});if(mi<0)break;
+  for(;;){let mi=-1,md=Infinity;v.forEach((s,i)=>{const d=s.end-s.start;if(d<minDur&&d<md&&v.length>1&&!s.user){md=d;mi=i;}});if(mi<0)break;
     const p=v[mi-1],n=v[mi+1],tgt=!p?n:!n?p:(p.end-p.start>=n.end-n.start?p:n);
     if(tgt===p)p.end=v[mi].end;else n.start=v[mi].start;v.splice(mi,1);v=mergeSame(v);}
   return v;
 }
-const isPass=s=>st.level==='completo'&&s.end-s.start<0.9;
+const isPass=s=>st.level==='completo'&&s.end-s.start<0.6;
 function renderLevels(){document.querySelectorAll('.lvl').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.level));const d=document.getElementById('lvlD');if(d)d.textContent=LV().d;}
 document.addEventListener('click',e=>{const b=e.target.closest('.lvl');if(!b)return;st.level=b.dataset.l;savePref();renderLevels();document.dispatchEvent(new Event('prefs'));});

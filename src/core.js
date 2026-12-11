@@ -142,16 +142,17 @@ async function analyze(x,sr,onProgress=()=>{}){
 }
 
 // ---- Canción de demostración sintetizada (para probar sin archivo)
-function demoSong(sr=22050){
-  const prog=['C','G','Am','F','C','G','F','C','Am','F','C','G','Dm','G7','C','C'];
-  const bpm=96,spb=60/bpm,beatsPer=4,dur=prog.length*beatsPer*spb+1;
+function demoSong(sr=22050,spec,bpm=96){
+  // spec opcional: ['Em:3','D:1',...] (acorde:tiempos)
+  const items=(spec||['C','G','Am','F','C','G','F','C','Am','F','C','G','Dm','G7','C','C']).map(x=>{const [c,b]=x.split(':');return {c,b:+b||4};});
+  const prog=items.map(i=>i.c),spb=60/bpm,starts=[];let acc=0;items.forEach(i=>{starts.push(acc);acc+=i.b;});const dur=acc*spb+1;
   const x=new Float32Array(Math.ceil(dur*sr));let seed=7;const rnd=()=>(seed=(seed*1103515245+12345)%2147483648)/2147483648*2-1;
   const parse=c=>{const m=c.match(/^([A-G][#b]?)(.*)$/);return {root:NOTES.indexOf(m[1]),q:QI[m[2]||'M']};};
   const hz=m=>440*2**((m-69)/12);
   const tone=(f,t0,len,amp,harm,decay)=>{const i0=Math.floor(t0*sr),n=Math.floor(len*sr);
     for(let i=0;i<n&&i0+i<x.length;i++){const t=i/sr,env=Math.min(1,t/0.01)*Math.exp(-t*decay)*Math.min(1,(len-t)/0.05);
       let v=0;for(let h=1;h<=harm;h++)v+=Math.sin(2*Math.PI*f*h*t)/h;x[i0+i]+=amp*env*v;}};
-  prog.forEach((c,ci)=>{const {root,q}=parse(c),t0=ci*beatsPer*spb,ivs=QUAL[q].iv;
+  prog.forEach((c,ci)=>{const {root,q}=parse(c),beatsPer=items[ci].b,t0=starts[ci]*spb,ivs=QUAL[q].iv;
     ivs.forEach(iv=>tone(hz(60+((root+iv)%12)),t0,beatsPer*spb,0.08,5,0.35)); // acorde (pad)
     for(let b=0;b<beatsPer;b++){const tb=t0+b*spb;
       tone(hz(36+root+(b===2?7:0)),tb,spb*0.95,0.22,3,2.5); // bajo: raíz y quinta
@@ -160,6 +161,6 @@ function demoSong(sr=22050){
       const ih=Math.floor((tb+spb/2)*sr);for(let i=0;i<sr*0.04&&ih+i<x.length;i++)x[ih+i]+=0.05*rnd()*Math.exp(-i/sr*90);}
   });
   let m=0;for(const v of x)m=Math.max(m,Math.abs(v));for(let i=0;i<x.length;i++)x[i]*=0.8/m;
-  return {x,sr,prog,bpm};
+  return {x,sr,prog,bpm,items};
 }
 if(typeof module!=='undefined')module.exports={analyze,demoSong,chordName,roman,NOTES,QUAL,QI,isDiatonic,detectKey};

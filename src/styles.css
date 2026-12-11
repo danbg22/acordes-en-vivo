@@ -91,3 +91,8 @@ details{max-width:75ch}summary{cursor:pointer;font:700 18px Sora;min-height:44px
 .lvl{min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 14px Inter;cursor:pointer}
 .lvl[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}#lvlD{flex-basis:100%}
 .seg.pass{top:14px;height:36px;opacity:.55;padding:4px 5px}.seg.pass b{font-size:12px}
+
+.ledbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding-top:14px;padding-bottom:14px}
+#ledit[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.led{flex-basis:100%;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.led label{display:flex;gap:6px;align-items:center;font-size:14px}
