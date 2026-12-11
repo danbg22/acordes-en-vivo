@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Acordes en vivo</title>
+<meta name="description" content="Detecta tonalidad y acordes de canciones en tiempo real, con diagramas para guitarra, piano, bajo y ukelele.">
+<link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#15171c">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/styles.css">
+</head><body>
+<header class="band top">
+ <div><h1>Acordes en vivo</h1><p>Busca una canción o carga un archivo: la app detecta tonalidad y acordes y te dice en tiempo real qué tocar en guitarra, piano, bajo o ukelele.</p>
+ <div class="mswitch" role="tablist"><button data-m="yt" aria-selected="true">YouTube</button><button data-m="file" aria-selected="false">Archivo</button></div></div>
+</header>
+
+<div id="lmode">
+ <section class="band"><form id="lsearch" class="lsearch"><input id="lq" type="search" placeholder="Busca una canción o pega un enlace de YouTube" aria-label="Buscar en YouTube"><button class="btn primary">Buscar</button></form>
+  <div id="lres" class="lres"></div></section>
+ <section class="band lplayer" id="lplayerWrap" hidden>
+  <div><div class="vid"><div id="lplayer"></div></div><p class="sm" id="ltitle"></p></div>
+  <div class="lctl"><h3>Detectar acordes mientras suena</h3>
+   <p class="sm">La app no descarga el video: lo escucha mientras lo reproduces, igual que haría un músico con buen oído. La primera vez saca los acordes en vivo; las siguientes ya conoce la canción y te avisa del acorde que viene.</p>
+   <div class="row"><button id="ltab" class="btn primary lsrc">Escuchar esta pestaña</button><button id="lmic" class="btn lsrc">Usar micrófono</button><button id="lstop" class="btn" hidden>Dejar de escuchar</button></div>
+   <p id="lmsg"></p><p class="sm" id="lsaved"></p>
+   <p class="sm">Pestaña: sólo en Chrome o Edge de computadora; elige "Esta pestaña" y activa "Compartir audio". Micrófono: funciona en el celular, con el sonido saliendo por los parlantes.</p></div>
+ </section>
+ <section class="band"><button id="ldemo" class="btn lsrc">Probar el oído en vivo con la demo</button></section>
+ <section class="stage band" id="lstage" hidden>
+  <div><div class="lbl">Ahora suena</div><div id="lcur" class="chord">…</div><div id="linfo" class="info"></div>
+   <div class="next" style="margin-top:20px"><span>Siguiente</span><b id="lnxt">—</b><em id="lnxtIn"></em></div>
+   <p class="lbl" style="margin-top:16px">Tonalidad estimada: <b id="lkey" style="color:#fff">—</b></p>
+   <div id="lchroma" class="chroma lchroma" style="margin-top:10px"></div></div>
+  <div class="diag"><div class="tabs" id="ltabs"><button class="tab" data-i="guitar">Guitarra</button><button class="tab" data-i="piano">Piano</button><button class="tab" data-i="bass">Bajo</button><button class="tab" data-i="uke">Ukelele</button></div>
+   <div class="dgrow"><div id="ldg" class="dg"></div><div class="dgN">Siguiente<div id="ldgN"></div></div></div><div id="ldgNote" class="note"></div>
+   <div class="tabs"><span class="ctl" style="color:#a7abb4">Cejilla <button id="lcapom">−</button><b id="lcapov" style="color:#fff">0</b><button id="lcapop">+</button></span>
+   <label class="ctl" style="color:#a7abb4">Notas <select id="lnameSel"><option value="en">C D E</option><option value="sp">Do Re Mi</option></select></label></div></div>
+ </section>
+ <div class="lanew" id="llaneWrap"><div class="lane" id="llane"></div></div>
+ <section class="band"><details><summary>Configuración: clave de YouTube</summary>
+  <p class="sm">Para buscar por nombre hace falta una clave gratuita de la API de YouTube. Si quien publicó la app ya la puso en <code>config.js</code>, no necesitas nada. Si no, puedes pegar la tuya aquí: se guarda sólo en este navegador.</p>
+  <form id="lkeyForm" class="lsearch"><input id="lkeyIn" type="password" placeholder="Clave de API (AIza…)" aria-label="Clave de API de YouTube" autocomplete="off"><button class="btn">Guardar</button></form><p id="lkeyMsg" class="sm"></p></details></section>
+</div>
+<div id="fmode" hidden>
+<section class="band"><div class="load" style="justify-content:flex-start"><label class="btn primary" for="file"><svg viewBox="0 0 24 24"><path d="M11 4h2v9l3-3 1.4 1.4L12 16.8 6.6 11.4 8 10l3 3zM5 18h14v2H5z"/></svg>Cargar canción</label><input type="file" id="file" accept="audio/*,video/*" hidden>
+  <button id="demo" class="btn">Probar la demo</button><p class="hint" style="text-align:left">MP3, WAV, M4A… El audio se analiza en tu dispositivo, no se sube a ningún sitio. También puedes arrastrarlo aquí.</p></div>
+ <div id="prog" hidden><div class="pbar"><i></i></div><span>Preparando…</span></div>
+</section>
+<main id="app" hidden>
+ <section class="stage band">
+  <div><div class="lbl">Ahora suena</div><div id="song"></div><div id="cur" class="chord">C</div><div id="curInfo" class="info"></div>
+   <div class="beats" id="beats" aria-label="Pulso dentro del compás"><i></i><i></i><i></i><i></i></div>
+   <div class="next"><span>Siguiente</span><b id="nxt">—</b><em id="nxtIn"></em><div class="nbar"><i id="nbar"></i></div></div></div>
+  <div class="diag"><div class="tabs" id="tabs"><button class="tab" data-i="guitar">Guitarra</button><button class="tab" data-i="piano">Piano</button><button class="tab" data-i="bass">Bajo</button><button class="tab" data-i="uke">Ukelele</button></div>
+   <div class="dgrow"><div id="dg" class="dg" title="Toca el diagrama para escuchar el acorde"></div><div class="dgN">Siguiente<div id="dgN"></div></div></div>
+   <div id="dgNote" class="note"></div></div>
+ </section>
+ <section class="transport band">
+  <button id="play" class="btn primary"></button><span id="time">0:00 / 0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Posición">
+  <label class="ctl"><input type="checkbox" id="metro"> Metrónomo</label>
+  <span class="ctl">Transponer <button id="trm" aria-label="Bajar semitono">−</button><b id="trv">0</b><button id="trp" aria-label="Subir semitono">+</button></span>
+  <span class="ctl" id="capoBox">Cejilla <button id="capom" aria-label="Bajar cejilla">−</button><b id="capov">0</b><button id="capop" aria-label="Subir cejilla">+</button></span>
+  <label class="ctl">Notas <select id="nameSel"><option value="en">C D E</option><option value="sp">Do Re Mi</option></select></label>
+  <span class="ctl tip"><span id="capoTip"></span><button id="capoSug" class="linkb">Aplicar</button></span>
+ </section>
+ <div class="lanew" id="laneWrap"><div class="lane" id="lane"></div></div>
+ <section class="band grid">
+  <div class="card" id="keyCard"></div>
+  <div class="card"><h3>Notas que suenan ahora</h3><p class="sm">Energía de cada una de las 12 notas en este instante. En naranja, las del acorde detectado.</p><div id="chroma" class="chroma"></div></div>
+  <div class="card" id="resCard"></div>
+ </section>
+ <section class="band"><h2>Rearmonizar</h2><p class="sm">Cambia la armonía de la canción y todo (diagramas, cinta, cifrado) se actualiza. Los acordes cambiados aparecen con borde punteado.</p>
+  <div id="modes" class="modes"></div><p id="modeExp"></p></section>
+ <section class="band"><details><summary>¿Cómo funciona por dentro?</summary><ol>
+  <li><b>Cromagrama.</b> El audio se corta en trocitos de 0,1 s y con la transformada de Fourier se mide cuánta energía hay en cada frecuencia. Todas las octavas de una nota se suman: así sale un "termómetro" de 12 notas (lo ves en la tarjeta de notas).</li>
+  <li><b>Pulso.</b> Se buscan los ataques (golpes, rasgueos) y se calcula cada cuánto se repiten: eso da el tempo en BPM y la posición de cada tiempo.</li>
+  <li><b>Tonalidad.</b> Se compara el total de las 12 notas con los perfiles de Krumhansl, que dicen cuánto "pesa" cada grado en cada una de las 24 tonalidades.</li>
+  <li><b>Acordes.</b> En cada tiempo se compara el termómetro con plantillas de acordes (mayor, menor, 7, maj7, m7, dim, sus4), se refuerza con la nota del bajo y un algoritmo (Viterbi) evita cambios nerviosos.</li>
+  <li><b>Teoría musical.</b> Grados, funciones, recursos, rearmonizaciones y digitaciones salen de reglas de armonía, no de inteligencia artificial.</li></ol>
+  <p class="sm">Es un prototipo: funciona muy bien con canciones de armonía clara (pop, rock, baladas) y se equivoca más con mezclas muy cargadas, distorsión o jazz complejo.</p></details></section>
+</main>
+</div>
+<script src="config.js"></script>
+<script src="src/core.js"></script>
+<script src="src/instruments.js"></script>
+<script src="src/file-mode.js"></script>
+<script src="src/live.js"></script>
+</body></html>
