@@ -86,3 +86,8 @@ details{max-width:75ch}summary{cursor:pointer;font:700 18px Sora;min-height:44px
 .lchroma{height:120px}
 @media(max-width:900px){.lplayer{grid-template-columns:minmax(0,1fr)}}
 .load #prog{flex-basis:100%}
+
+.lvlbox{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:12px}
+.lvl{min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:600 14px Inter;cursor:pointer}
+.lvl[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}#lvlD{flex-basis:100%}
+.seg.pass{top:14px;height:36px;opacity:.55;padding:4px 5px}.seg.pass b{font-size:12px}

@@ -7,9 +7,9 @@ const ls={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}},se
 let apiKey=CFG.youtubeApiKey||ls.get('acv-yt-key')||'';
 let player=null,vid=null,vtitle='',pendingVid=null,ytReady=false;
 let actx=null,analyser=null,stream=null,timer=null,freq=null,pcMap=null,bassMap=null,listenKind=null,demoSrc=null,demoT0=0;
-let ema=new Float64Array(12),bema=new Float64Array(12),tot=new Float64Array(12),key=null,cand=-1,candN=0,live=-1,lastSeg=null;
+let silentN=0,chal=-1,acc=0,since=0,ema=new Float64Array(12),bema=new Float64Array(12),tot=new Float64Array(12),key=null,cand=-1,candN=0,live=-1,lastSeg=null;
 let song={segs:[],key:null,title:''};
-const PPS=40,LAG=0.35;
+const PPS=60;
 
 // ---------- Plantillas de acordes (las mismas ideas que el análisis de archivos)
 const TPL=[];for(let r=0;r<12;r++)QUAL.forEach((Q,q)=>{if(Q.noDetect)return;const v=new Array(12).fill(0);Q.iv.forEach((iv,j)=>v[(r+iv)%12]=j===3?0.75:1);TPL.push({r,q,v,w:Q.w});});
@@ -60,7 +60,7 @@ async function listen(kind){
     freq=new Float32Array(analyser.frequencyBinCount);pcMap=new Int8Array(freq.length).fill(-1);bassMap=new Int8Array(freq.length).fill(-1);
     for(let k=1;k<freq.length;k++){const f=k*actx.sampleRate/analyser.fftSize,m=Math.round(12*Math.log2(f/440)+69),pc=((m%12)+12)%12;
       if(f>=60&&f<=2100)pcMap[k]=pc;if(f>=40&&f<=250)bassMap[k]=pc;}
-    ema.fill(0);bema.fill(0);cand=-1;candN=0;live=-1;listenKind=kind;timer=setInterval(step,100);setListenUI();
+    ema.fill(0);bema.fill(0);chal=-1;acc=0;live=-1;silentN=0;listenKind=kind;timer=setInterval(step,100);setListenUI();
   }catch(e){stopListen();$('#lmsg').textContent=e.name==='NotAllowedError'?'Permiso denegado. Vuelve a intentarlo y acepta compartir el audio.':(e.message||String(e));}
 }
 function stopListen(){clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
@@ -75,16 +75,24 @@ function step(){
   const c=new Float64Array(12),b=new Float64Array(12);let peak=-200;
   for(let k=2;k<freq.length-1;k++){const d=freq[k];if(d>peak)peak=d;if(d>freq[k-1]&&d>=freq[k+1]){const p=10**(d/10);if(pcMap[k]>=0)c[pcMap[k]]+=p;if(bassMap[k]>=0)b[bassMap[k]]+=p;}}
   for(let i=0;i<12;i++){c[i]=Math.sqrt(c[i]);b[i]=Math.sqrt(b[i]);}
-  const silent=peak<-75,cm=Math.max(...c)||1,bm=Math.max(...b)||1;
-  for(let i=0;i<12;i++){ema[i]=0.7*ema[i]+0.3*(silent?0:c[i]/cm);bema[i]=0.7*bema[i]+0.3*(silent?0:b[i]/bm);if(!silent)tot[i]+=c[i]/cm;}
-  if(tot.reduce((a,v)=>a+v,0)>30)key=detectKey(Array.from(tot));
-  let best=-1,bs=-Infinity;const em=Math.max(...ema);
-  if(em>0.15)TPL.forEach((t,s)=>{const v=corr(ema,t.v)*t.w+0.12*bema[t.r]/(Math.max(...bema)||1)+(key&&isDiatonic(key,t.r,t.q)?0.06:0);if(v>bs){bs=v;best=s;}});
-  if(best===cand)candN++;else{cand=best;candN=1;}
-  if(candN>=3&&best!==live)live=best;
+  const silent=peak<-75,cm=Math.max(...c)||1,bm=Math.max(...b)||1,L=LV(),a=L.alpha;
+  for(let i=0;i<12;i++){ema[i]=(1-a)*ema[i]+a*(silent?0:c[i]/cm);bema[i]=(1-a)*bema[i]+a*(silent?0:b[i]/bm);if(!silent)tot[i]+=c[i]/cm;}
+  if(tot.reduce((x,v)=>x+v,0)>30)key=detectKey(Array.from(tot));
+  // Puntuar cada acorde posible
+  const em=Math.max(...ema),bmax=Math.max(...bema)||1,sc=new Float64Array(TPL.length).fill(-Infinity);let best=-1;
+  if(em>0.15)TPL.forEach((t,i)=>{if(L.triads&&![0,1,5].includes(t.q))return;
+    sc[i]=corr(ema,t.v)*t.w+0.12*bema[t.r]/bmax+(key&&isDiatonic(key,t.r,t.q)?L.dia:0);if(best<0||sc[i]>sc[best])best=i;});
+  // Un acorde nuevo tiene que "ganarse" el puesto: acumula ventaja frente al actual durante varios instantes
+  const now_=performance.now()/1000;
+  if(best<0){silentN++;if(silentN>10)live=-1;}
+  else{silentN=0;
+    if(live<0||(L.triads&&![0,1,5].includes(TPL[live].q))){live=best;chal=-1;acc=0;since=now_;}
+    else if(best!==live){const adv=sc[best]-sc[live];if(best!==chal){chal=best;acc=0;}acc=acc*0.9+adv;
+      if(acc>=L.thr&&now_-since>=L.hold){live=best;chal=-1;acc=0;since=now_;}}
+    else{acc=Math.max(0,acc*0.7);}}
   // dibujar las barras de notas
-  document.querySelectorAll('#lchroma .cb').forEach((e,j)=>{e.firstChild.style.height=(ema[j]/(em||1)*100)+'%';const T=TPL[live];e.classList.toggle('in',!!T&&QUAL[T.q].iv.some(iv=>(T.r+iv)%12===j));});
-  if(vplaying())record(Math.max(0,vtime()-LAG));
+  document.querySelectorAll('#lchroma .cb').forEach((e,j)=>{e.firstChild.style.height=(ema[j]/(em||1)*100)+'%';const T=TPL[live];e.classList.toggle('in',!!T&&QUAL[L_q(T.q)].iv.some(iv=>(T.r+iv)%12===j));});
+  if(vplaying())record(Math.max(0,vtime()-LV().lag));
 }
 function record(t){
   const T=live>=0?TPL[live]:null,r=T?T.r:-1,q=T?T.q:-1,S=song.segs;
@@ -99,10 +107,10 @@ function save(){if(!vid||vid==='demo')return;song.segs=song.segs.filter(g=>g.e-g
 let lastIdx=null,laneAt=0;
 function frame(){
   if(!$('#lmode').hidden&&(vid||listenKind)){
-    const t=vtime(),S=song.segs,i=S.findIndex(g=>t>=g.s&&t<g.e);
-    let cur=listenKind&&live>=0?{root:TPL[live].r,q:TPL[live].q}:listenKind?{root:0,q:-1}:(i>=0?{root:S[i].r,q:S[i].q}:null);
-    const n=S.find(g=>g.s>t+0.3&&g.q>=0&&(!cur||g.r!==cur.root||g.q!==cur.q));
-    const id=JSON.stringify([cur,n&&[n.r,n.q],st.inst,st.sp,st.capo]);
+    const t=vtime(),V=viewSegs(),i=V.findIndex(g=>t>=g.start&&t<g.end);
+    let cur=listenKind&&live>=0?{root:TPL[live].r,q:L_q(TPL[live].q)}:listenKind?{root:0,q:-1}:(i>=0?{root:V[i].root,q:V[i].q}:null);
+    const n0=V.find(g=>g.start>t+0.3&&g.q>=0&&(!cur||g.root!==cur.root||g.q!==cur.q)),n=n0&&{r:n0.root,q:n0.q,s:n0.start};
+    const id=JSON.stringify([cur,n&&[n.r,n.q],st.inst,st.sp,st.capo,st.level]);
     if(id!==lastIdx){lastIdx=id;
       $('#lcur').textContent=cur?nm(cur.root,cur.q):'…';
       $('#linfo').textContent=cur&&cur.q>=0&&key?roman(key,cur.root,cur.q)+(isDiatonic(key,cur.root,cur.q)?'':' · fuera de la tonalidad'):(listenKind?'escuchando…':'pulsa "Escuchar" para detectar acordes');
@@ -115,9 +123,12 @@ function frame(){
   }
   requestAnimationFrame(frame);
 }
-function renderLane(){const S=song.segs.filter(g=>g.e-g.s>0.25),end=Math.max(10,...S.map(g=>g.e));$('#llane').style.width=Math.ceil(end*PPS+200)+'px';
-  $('#llane').innerHTML=S.map(g=>`<button class="seg${g.q<0?' ncs':''}" data-s="${g.s}" style="left:${g.s*PPS}px;width:${Math.max(2,(g.e-g.s)*PPS-3)}px"><b>${esc(nm(g.r,g.q))}</b></button>`).join('')+'<div id="lph" class="ph"></div>';}
-
+const L_q=q=>LV().triads?triadQ(q):q;
+let vCache=null,vKey='';
+function viewSegs(){const k=song.segs.length+':'+(song.segs.length?song.segs[song.segs.length-1].e.toFixed(1):0)+st.level;
+  if(k!==vKey){vKey=k;vCache=simplifySegs(song.segs.filter(g=>g.e-g.s>0.15).map(g=>({start:g.s,end:g.e,root:g.r,q:g.q})),LV().live,LV().triads);}return vCache;}
+function renderLane(){const S=viewSegs(),end=Math.max(10,...S.map(g=>g.end));$('#llane').style.width=Math.ceil(end*PPS+200)+'px';
+  $('#llane').innerHTML=S.map(g=>`<button class="seg${g.q<0?' ncs':''}${isPass(g)?' pass':''}" data-s="${g.start}" style="left:${g.start*PPS}px;width:${Math.max(2,(g.end-g.start)*PPS-3)}px"><b>${esc(nm(g.root,g.q))}</b></button>`).join('')+'<div id="lph" class="ph"></div>';}
 // ---------- Eventos
 $('#lsearch').addEventListener('submit',e=>{e.preventDefault();search($('#lq').value);});
 $('#lres').addEventListener('click',e=>{const b=e.target.closest('.ytr');if(b)loadVideo(b.dataset.id,b.dataset.t);});
@@ -128,7 +139,7 @@ $('#lnameSel').addEventListener('change',e=>{st.sp=e.target.value==='sp';savePre
 $('#lcapom').addEventListener('click',()=>{st.capo=Math.max(0,st.capo-1);document.dispatchEvent(new Event('prefs'));});
 $('#lcapop').addEventListener('click',()=>{st.capo=Math.min(9,st.capo+1);document.dispatchEvent(new Event('prefs'));});
 $('#ldg').addEventListener('click',()=>{});
-document.addEventListener('prefs',()=>{lastIdx=null;renderLane();$('#lchroma').innerHTML=NOTES.map(n=>`<div class="cb"><i></i><span>${esc(st.sp?SOLFEO[n]:n)}</span></div>`).join('');});
+document.addEventListener('prefs',()=>{lastIdx=null;vKey='';renderLane();$('#lchroma').innerHTML=NOTES.map(n=>`<div class="cb"><i></i><span>${esc(st.sp?SOLFEO[n]:n)}</span></div>`).join('');});
 $('#lkeyForm').addEventListener('submit',e=>{e.preventDefault();apiKey=$('#lkeyIn').value.trim();ls.set('acv-yt-key',apiKey);$('#lkeyMsg').textContent=apiKey?'Clave guardada en este navegador.':'Clave borrada.';});
 if(!CFG.youtubeApiKey&&apiKey)$('#lkeyIn').value=apiKey;
 if(!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)||/Android|iPhone|iPad/i.test(navigator.userAgent))$('#ltab').hidden=true;

@@ -16,7 +16,7 @@ function jazzQ(key,root,q){const d=(root-key.tonic+12)%12,f=QUAL[q].fam;
   if(isDiatonic(key,root,q)){const M=key.mode==='mayor'?{0:'maj7',5:'maj7',7:'7',2:'m7',4:'m7',9:'m7',11:'m7b5'}:{0:'m7',2:'m7b5',3:'maj7',5:'m7',7:'7',8:'maj7',10:'7'};return QI[M[d]]??q;}
   return f==='M'?QI['7']:f==='m'?QI['m7']:q;}
 function buildView(){
-  const k=A.key;let v=A.segs.map(s=>({...s}));const nxt=i=>v.slice(i+1).find(s=>s.q>=0);
+  const k=A.key,spb=60/A.bpm;let v=simplifySegs(A.segs,LV().beats*spb*0.9,LV().triads).map(s=>({...s,beats:Math.round((s.end-s.start)/spb)}));const nxt=i=>v.slice(i+1).find(s=>s.q>=0);
   if(st.mode==='simple')v.forEach(s=>{if(s.q>=0)s.q={2:0,3:0,4:1,6:0,7:5}[s.q]??s.q;});
   if(st.mode==='jazz'||st.mode==='tritone')v.forEach(s=>{if(s.q>=0)s.q=jazzQ(k,s.root,s.q);});
   if(st.mode==='tritone')v.forEach((s,i)=>{const n=nxt(i);if(s.q===2&&n&&n.root===(s.root+5)%12){s.root=(s.root+6)%12;s.sub=1;}});
@@ -52,7 +52,7 @@ function capoSuggest(){const u=[...new Set(view.filter(s=>s.q>=0).map(s=>s.root+
 function renderAll(){
   view=buildView();curIdx=-1;
   const lane=$('#lane'),pps=70;lane.style.width=Math.ceil(A.dur*pps)+'px';
-  lane.innerHTML=view.map((s,i)=>`<button class="seg${s.q<0?' ncs':''}${s.sub?' sub':''}" data-i="${i}" style="left:${s.start*pps}px;width:${Math.max(2,(s.end-s.start)*pps-3)}px"><b>${esc(nm(s.root,s.q))}</b><small>${s.q<0?'':esc(roman(A.key,(s.root-st.tr+12)%12,s.q))}</small></button>`).join('')+'<div id="ph" class="ph"></div>';
+  lane.innerHTML=view.map((s,i)=>`<button class="seg${s.q<0?' ncs':''}${s.sub?' sub':''}${isPass(s)?' pass':''}" data-i="${i}" style="left:${s.start*pps}px;width:${Math.max(2,(s.end-s.start)*pps-3)}px"><b>${esc(nm(s.root,s.q))}</b><small>${s.q<0?'':esc(roman(A.key,(s.root-st.tr+12)%12,s.q))}</small></button>`).join('')+'<div id="ph" class="ph"></div>';
   const k=A.key,tk=(k.tonic+st.tr)%12,scale=(k.mode==='mayor'?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10]).map(i=>(tk+i)%12);
   const conf=Math.round(Math.max(0,Math.min(1,(k.score-k.alt.score)*6+0.5))*100);
   const dia=diatonic(k).filter(([g,f],i,a)=>a.findIndex(x=>x[0]===g)===i).map(([g,f])=>({root:(tk+g)%12,q:f==='M'?0:f==='m'?1:5}));

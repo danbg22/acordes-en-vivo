@@ -3,8 +3,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>{t=Math.max(0,t);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');};
 let pref={};try{pref=JSON.parse(localStorage.getItem('acordes-pref')||'{}');}catch(e){}
-const st={inst:pref.inst||'guitar',sp:!!pref.sp,tr:0,capo:0,mode:'orig',metro:false};
-const savePref=()=>{try{localStorage.setItem('acordes-pref',JSON.stringify({inst:st.inst,sp:st.sp}));}catch(e){}};
+const st={inst:pref.inst||'guitar',sp:!!pref.sp,level:pref.level||'basico',tr:0,capo:0,mode:'orig',metro:false};
+const savePref=()=>{try{localStorage.setItem('acordes-pref',JSON.stringify({inst:st.inst,sp:st.sp,level:st.level}));}catch(e){}};
 const nm=(r,q)=>chordName(r,q,st.sp);
 
 // ================= Guitarra =================
@@ -101,3 +101,25 @@ const NOTE_TXT={guitar:'Números = dedo (1 índice … 4 meñique). × = no toca
  piano:'Mano derecha: acorde en posición fundamental con digitación 1-3-5 (o 1-2-3-5). Mano izquierda (azul): la raíz con el dedo 5.',
  bass:'Resaltado: el patrón más cómodo (raíz R, quinta 5, tercera 3). Lo atenuado son las mismas notas en otras zonas del mástil.'};
 
+
+// ================= Nivel de detalle =================
+// beats: duración mínima de un acorde (en tiempos) · live: lo mismo en segundos para el modo en vivo
+// thr: cuánta "evidencia" necesita un acorde nuevo para reemplazar al actual en vivo · alpha: suavizado
+const LEVELS={
+ basico:{t:'Básico',beats:4,live:1.8,thr:1.1,alpha:0.2,hold:0.8,lag:0.75,triads:true,dia:0.12,d:'Un acorde por compás como mucho, sólo mayores y menores. Para tocar sin perderse.'},
+ intermedio:{t:'Intermedio',beats:2,live:0.9,thr:0.7,alpha:0.25,hold:0.5,lag:0.55,triads:false,dia:0.08,d:'Hasta dos acordes por compás, con séptimas.'},
+ completo:{t:'Completo',beats:1,live:0.35,thr:0.3,alpha:0.32,hold:0.2,lag:0.4,triads:false,dia:0.05,d:'Todo lo que se detecta. Los acordes de paso (muy cortos) se ven pequeños y en gris.'}};
+const LV=()=>LEVELS[st.level]||LEVELS.basico;
+const triadQ=q=>q<0?q:({2:0,3:0,4:1,6:0,7:5}[q]??q);
+function mergeSame(v){const o=[];for(const s of v){const L=o[o.length-1];if(L&&L.root===s.root&&L.q===s.q){L.end=s.end;}else o.push({...s});}return o;}
+// Quita los acordes más cortos que minDur: cada uno se absorbe en el vecino más largo
+function simplifySegs(segs,minDur,triads){
+  let v=mergeSame(segs.map(s=>({...s,q:triads?triadQ(s.q):s.q})));
+  for(;;){let mi=-1,md=Infinity;v.forEach((s,i)=>{const d=s.end-s.start;if(d<minDur&&d<md&&v.length>1){md=d;mi=i;}});if(mi<0)break;
+    const p=v[mi-1],n=v[mi+1],tgt=!p?n:!n?p:(p.end-p.start>=n.end-n.start?p:n);
+    if(tgt===p)p.end=v[mi].end;else n.start=v[mi].start;v.splice(mi,1);v=mergeSame(v);}
+  return v;
+}
+const isPass=s=>st.level==='completo'&&s.end-s.start<0.9;
+function renderLevels(){document.querySelectorAll('.lvl').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.level));const d=document.getElementById('lvlD');if(d)d.textContent=LV().d;}
+document.addEventListener('click',e=>{const b=e.target.closest('.lvl');if(!b)return;st.level=b.dataset.l;savePref();renderLevels();document.dispatchEvent(new Event('prefs'));});

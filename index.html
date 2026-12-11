@@ -8,7 +8,8 @@
 </head><body>
 <header class="band top">
  <div><h1>Acordes en vivo</h1><p>Busca una canción o carga un archivo: la app detecta tonalidad y acordes y te dice en tiempo real qué tocar en guitarra, piano, bajo o ukelele.</p>
- <div class="mswitch" role="tablist"><button data-m="yt" aria-selected="true">YouTube</button><button data-m="file" aria-selected="false">Archivo</button></div></div>
+ <div class="mswitch" role="tablist"><button data-m="yt" aria-selected="true">YouTube</button><button data-m="file" aria-selected="false">Archivo</button></div>
+ <div class="lvlbox"><span class="sm">Nivel</span><button class="lvl" data-l="basico">Básico</button><button class="lvl" data-l="intermedio">Intermedio</button><button class="lvl" data-l="completo">Completo</button><span id="lvlD" class="sm"></span></div></div>
 </header>
 
 <div id="lmode">
@@ -82,4 +83,5 @@
 <script src="src/instruments.js"></script>
 <script src="src/file-mode.js"></script>
 <script src="src/live.js"></script>
+<script>renderLevels();</script>
 </body></html>
