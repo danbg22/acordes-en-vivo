@@ -140,13 +140,24 @@ async function refine(r,final){
         const f0=Math.floor(off/RSR*EAR_FPS);notes={post:r.post.subarray(f0*88,r.postN*88),fps:EAR_FPS,shift:off/RSR-f0/EAR_FPS};}
       else Ear.failed=true;}
     // 2) Pulso + acordes (Viterbi) sobre la ventana, combinando cromagrama y notas de la red
-    const A=await analyze(half(r.buf.subarray(off,n)),RSR/2,()=>{},notes?{notes,mix:EAR_MIX}:{});
+    // bpmHint: una vez conocido el tempo, no dejamos que una ventana lo confunda con el doble o la mitad (eso hacía que la rejilla cambiara de velocidad)
+    const o={bpmHint:song.bpm||undefined};if(notes){o.notes=notes;o.mix=EAR_MIX;}
+    const A=await analyze(half(r.buf.subarray(off,n)),RSR/2,()=>{},o);
     const lo=t0+(off>0?6:0),hi=t0+W/RSR-(final?0:2);
-    const add=A.segs.map(g=>({s:Math.max(lo,t0+g.start),e:Math.min(hi,t0+g.end),r:g.root,q:g.q,src:'beat'})).filter(g=>g.e-g.s>0.05);
     song.beats=(song.beats||[]).filter(b=>b<lo||b>=hi).concat(A.beats.map(b=>t0+b).filter(b=>b>=lo&&b<hi)).sort((a,b)=>a-b);
-    integrate(lo,hi,add);song.bpm=song.bpm?song.bpm*0.7+A.bpm*0.3:A.bpm;r.done=n;song.ear=!!notes;}
+    // Guardamos los rasgos de cada pulso (qué notas sonaban) con su hora en el video
+    const nf=A.beatFeat.map(f=>({...f,s:+(t0+f.s).toFixed(3),e:+(t0+f.e).toFixed(3)})).filter(f=>f.s>=lo&&f.s<hi);
+    song.feat=(song.feat||[]).filter(f=>f.s<lo||f.s>=hi).concat(nf).sort((a,b)=>a.s-b.s);
+    if(!song.bpm||Math.abs(Math.log2(A.bpm/song.bpm))<0.3)song.bpm=song.bpm?song.bpm*0.8+A.bpm*0.2:A.bpm;
+    redecode();r.done=n;song.ear=!!notes;}
   catch(e){console.warn(e);}finally{busy=false;}
 }
+// Volver a decidir los acordes de TODA la canción escuchada: si el estribillo vuelve, se compara con las veces anteriores
+// y se promedian, para que la misma parte reciba los mismos acordes (repeatSmooth en core.js)
+function redecode(){const F=song.feat||[];if(!F.length)return;const sm=repeatSmooth(F),runs=[];let a=0;
+  for(let i=1;i<=sm.length;i++)if(i===sm.length||sm[i].s-sm[i-1].e>1){runs.push(sm.slice(a,i));a=i;}
+  const kc=key||song.key;for(const R of runs){const segs=decodeBeats(R,kc,{dia:LV().dia});
+    integrate(R[0].s,R[R.length-1].e,segs.map(g=>({s:g.start,e:g.end,r:g.root,q:g.q,src:'beat'})).filter(g=>g.e-g.s>0.05));}}
 const cut=(S,lo,hi)=>{const o=[];for(const x of S){if(x.e<=lo||x.s>=hi){o.push(x);continue;}if(x.s<lo)o.push({...x,e:lo});if(x.e>hi)o.push({...x,s:hi});}return o;};
 function integrate(lo,hi,add){const users=song.segs.filter(g=>g.src==='user');let S=cut(song.segs.filter(g=>g.src!=='user'),lo,hi).concat(add);
   for(const u of users)S=cut(S,u.s,u.e).concat([u]);S.sort((a,b)=>a.s-b.s);song.segs=S;song.ver=(song.ver||0)+1;lastSeg=null;save();}
@@ -179,8 +190,8 @@ function frame(){
     // Cuadrícula que se desliza suave bajo una línea fija (no salta de casilla en casilla)
     const C=gCells,w=$('#llaneWrap');let k=-1;for(let a=0,b=C.length-1;a<=b;){const m=(a+b)>>1;if(C[m].s<=t){k=m;a=m+1;}else b=m-1;}
     if(k!==curCell){const old=w.querySelector('.cell.cur');if(old)old.classList.remove('cur');const el=w.querySelector(`.cell[data-j="${k}"]`);if(el)el.classList.add('cur');curCell=k;}
-    if(C.length){const W=cellW(),c=C[Math.max(0,k)],f=k<0?0:Math.max(0,Math.min(1,(t-c.s)/Math.max(0.05,c.e-c.s)));
-      const x=(Math.max(0,k)+f)*W,ph=w.clientWidth*0.3;if(pl)pan=0;$('#llane').style.transform=`translate3d(${(ph-x+pan).toFixed(1)}px,0,0)`;}
+    // Posición proporcional al tiempo: la rejilla avanza siempre a la misma velocidad (px por segundo fijos)
+    if(C.length){const x=Math.max(0,Math.min(t,C[C.length-1].e))*gP,ph=w.clientWidth*0.3;if(pl)pan=0;$('#llane').style.transform=`translate3d(${(ph-x+pan).toFixed(1)}px,0,0)`;}
   }
   requestAnimationFrame(frame);
 }
@@ -191,19 +202,21 @@ function viewSegs(){const k=(song.ver||0)+':'+song.segs.length+st.level;
     vCache=simplifySegs(song.segs.filter(g=>g.e-g.s>0.12||g.src==='user').map(g=>({start:g.s,end:g.e,root:g.r,q:g.q,user:g.src==='user'})),md,LV().triads);}return vCache;}
 // ---------- Cuadrícula de tiempos (cada casilla = un pulso, 4 por compás): los nombres nunca se cortan
 let gCells=[],gKey='',cw=0,pan=0,drag=null,moved=false;
-const cellW=()=>cw||(cw=($('#llane .cell')||{}).offsetWidth||58);
-window.addEventListener('resize',()=>{cw=0;});
+// Píxeles por segundo: un pulso ≈ 58 px. Sólo cambia si el tempo cambia de verdad (>19 %), para que la velocidad no varíe
+let gP=97,ppsBpm=0;const baseW=()=>innerWidth<=600?52:58;
+function pps(){const b=song.bpm||100;if(!ppsBpm||Math.abs(Math.log2(b/ppsBpm))>0.25)ppsBpm=b;return baseW()*ppsBpm/60;}
+window.addEventListener('resize',()=>{gKey='';});
 function renderGrid(){
-  const V=viewSegs(),k=vKey+'|'+(song.beats||[]).length+'|'+st.sp+'|'+(V.length?V[V.length-1].end.toFixed(1):0);if(k===gKey)return;gKey=k;curCell=-1;cw=0;
+  const P=pps(),V=viewSegs(),k=vKey+'|'+(song.beats||[]).length+'|'+st.sp+'|'+P.toFixed(1)+'|'+(V.length?V[V.length-1].end.toFixed(1):0);if(k===gKey)return;gKey=k;curCell=-1;gP=P;
   if(!V.length){gCells=[];$('#llane').innerHTML='<p class="sm gempty">Aquí irán apareciendo los acordes, compás a compás.</p>';return;}
   const end=V[V.length-1].end,spb=60/(song.bpm||100),B=(song.beats||[]).filter(b=>b<end),pts=[];let t=0,p=0;
   while(t<end-0.05){pts.push(t);while(p<B.length&&B[p]<=t+spb*0.5)p++;t=(p<B.length&&B[p]-t<=spb*1.5)?B[p]:t+spb;}
   const C=[];let si=0,prev=null;
   pts.forEach((s,j)=>{const e=pts[j+1]??end,mid=(s+e)/2;while(si<V.length-1&&V[si].end<=mid)si++;const g=V[si],id=g.root+':'+g.q;
     C.push({s,e,g,lab:id!==prev,name:nm(g.root,g.q)});prev=id;});
-  C.forEach((c,j)=>{c.tight=c.lab&&C[j+1]&&C[j+1].lab&&c.name.length>3;});
+  C.forEach((c,j)=>{c.w=(c.e-c.s)*P;c.tight=c.lab&&((C[j+1]&&C[j+1].lab&&c.name.length>3)||c.w<c.name.length*11);});
   gCells=C;
-  $('#llane').innerHTML=C.map((c,j)=>`<button class="cell${j%4===0?' bar':''}${c.lab?' lab':''}${c.g.q<0?' nc':''}${c.tight?' tight':''}${c.g.user?' user':''}${isPass(c.g)?' pass':''}" data-j="${j}">${c.lab?`<b>${esc(c.name)}</b>`:''}</button>`).join('');
+  $('#llane').innerHTML=C.map((c,j)=>`<button class="cell${j%4===0?' bar':''}${c.lab?' lab':''}${c.g.q<0?' nc':''}${c.tight?' tight':''}${c.g.user?' user':''}${isPass(c.g)?' pass':''}" data-j="${j}" style="width:${c.w.toFixed(1)}px">${c.lab?`<b>${esc(c.name)}</b>`:''}</button>`).join('');
 }
 // ---------- Eventos
 const seekBy=d=>{if(player&&vid!=='demo')player.seekTo(Math.max(0,vtime()+d),true);};
@@ -246,4 +259,5 @@ document.querySelectorAll('.mswitch button').forEach(b=>b.addEventListener('clic
 window.addEventListener('beforeunload',save);setInterval(save,10000);
 $('#lchroma').innerHTML=NOTES.map(n=>`<div class="cb"><i></i><span>${esc(st.sp?SOLFEO[n]:n)}</span></div>`).join('');
 setSync(0);requestAnimationFrame(frame);
+window.__acv=()=>({t:dtime(),gP,song}); // para pruebas automáticas
 }

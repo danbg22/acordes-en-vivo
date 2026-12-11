@@ -113,7 +113,7 @@ function hear(root,q){ensureCtx();ctx.resume();const t=ctx.currentTime;[48+root,
 
 async function runAnalysis(mono,sr,name,notes){
   $('#prog').hidden=false;const bar=$('#prog i'),lab=$('#prog span');
-  try{A=await analyze(mono,sr,(p,m)=>{bar.style.width=(p*100)+'%';lab.textContent=m;},notes?{notes,mix:EAR_MIX}:{});}
+  try{A=await analyze(mono,sr,(p,m)=>{bar.style.width=(p*100)+"%";lab.textContent=m;},notes?{notes,mix:EAR_MIX,repeat:true}:{repeat:true});}
   catch(e){lab.textContent='No se pudo analizar este audio: '+e.message;return;}
   {const kc=keyFromChords(A.segs);if(kc)A.key={...A.key,...kc,ranking:A.key.ranking};}
   songName=name;st.tr=0;st.capo=0;offset=0;$('#app').hidden=false;$('#prog').hidden=true;renderAll();

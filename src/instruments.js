@@ -3,8 +3,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>{t=Math.max(0,t);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');};
 let pref={};try{pref=JSON.parse(localStorage.getItem('acordes-pref')||'{}');}catch(e){}
-const st={inst:pref.inst||'guitar',sp:!!pref.sp,level:pref.level||'basico',sync:+pref.sync||0,tr:0,capo:0,mode:'orig',metro:false};
-const savePref=()=>{try{localStorage.setItem('acordes-pref',JSON.stringify({inst:st.inst,sp:st.sp,level:st.level,sync:st.sync}));}catch(e){}};
+const st={inst:pref.inst||'guitar',sp:!!pref.sp,level:pref.level||'basico',sync:+pref.sync||0,tr:0,capo:0,mode:'orig',metro:false,pos:pref.pos||{}};
+const savePref=()=>{try{localStorage.setItem('acordes-pref',JSON.stringify({inst:st.inst,sp:st.sp,level:st.level,sync:st.sync,pos:st.pos}));}catch(e){}};
 const nm=(r,q)=>chordName(r,q,st.sp);
 
 // ================= Guitarra =================
@@ -14,12 +14,31 @@ const OPEN={C:[-1,3,2,0,1,0],D:[-1,-1,0,2,3,2],E:[0,2,2,1,0,0],G:[3,2,0,0,0,3],A
  Bdim:[-1,2,3,4,3,-1],Bm7b5:[-1,2,3,2,3,-1]};
 const ESH={'':[0,2,2,1,0,0],m:[0,2,2,0,0,0],'7':[0,2,0,1,0,0],m7:[0,2,0,0,0,0],maj7:[0,-1,1,1,0,-1],sus4:[0,2,2,2,0,0],dim:[0,1,2,0,-1,-1],m7b5:[0,-1,0,0,-1,-1]};
 const ASH={'':[-1,0,2,2,2,0],m:[-1,0,2,2,1,0],'7':[-1,0,2,0,2,0],m7:[-1,0,2,0,1,0],maj7:[-1,0,2,1,2,0],sus4:[-1,0,2,2,3,0],dim:[-1,0,1,2,1,-1],m7b5:[-1,0,1,0,1,-1]};
-function guitarShape(root,q){
-  const key=NOTES[root]+QUAL[q].s;if(OPEN[key])return {fr:OPEN[key],open:true};
-  const s=QUAL[q].s,e=(root-4+12)%12||12,a=(root-9+12)%12||12;
-  const useE=ESH[s]&&(e<=a||!ASH[s]),r=useE?e:a,sh=useE?ESH[s]:ASH[s];
-  return {fr:sh.map(v=>v<0?-1:v+r),open:false};
+// Más formas (CAGED): D = raíz en la 4ª cuerda, C = raíz en la 5ª con forma de Do
+const DSH={'':[-1,-1,0,2,3,2],m:[-1,-1,0,2,3,1],'7':[-1,-1,0,2,1,2],m7:[-1,-1,0,2,1,1],maj7:[-1,-1,0,2,2,2],sus4:[-1,-1,0,2,3,3],dim:[-1,-1,0,1,3,1],m7b5:[-1,-1,0,1,1,1]};
+const CSH={'':[-1,3,2,0,1,0],'7':[-1,3,2,3,1,0],maj7:[-1,3,2,0,0,0]};
+// Formas fáciles para principiantes (sin cejilla completa)
+const EASY={F:[-1,-1,3,2,1,1],Fm:[-1,-1,3,1,1,1],Bm:[-1,2,4,4,3,-1],B:[-1,2,4,4,4,-1],Fmaj7:[-1,-1,3,2,1,0],'F#m':[-1,-1,4,2,2,2],Bb:[-1,1,3,3,3,-1],Gm:[-1,-1,5,3,3,3]};
+const GT=[40,45,50,55,59,64];
+// ¿Suena de verdad el acorde? (todas sus notas, la quinta puede faltar, ninguna nota ajena, el bajo no puede ser una nota rara)
+function validFr(fr,root,q,T){T=T||GT;const iv=QUAL[q].iv,tones=iv.map(i=>(root+i)%12),pcs=[];
+  fr.forEach((f,i)=>{if(f>=0)pcs.push((T[i]+f)%12);});if(pcs.length<3||pcs.some(p=>!tones.includes(p)))return false;
+  return tones.every((t,j)=>pcs.includes(t)||(iv[j]===7&&iv.length===4));}
+// Todas las posiciones razonables de un acorde en la guitarra, de la más fácil a la más difícil
+function guitarShapes(root,q){
+  const s=QUAL[q].s,key=NOTES[root]+s,out=[],seen=new Set();
+  const add=(fr,kind,cost)=>{const k=fr.join(',');if(seen.has(k)||Math.max(...fr)>15||!validFr(fr,root,q))return;seen.add(k);
+    const pr=fr.filter(f=>f>0),pos=pr.length?pr.reduce((a,b)=>a+b,0)/pr.length:0,span=pr.length?Math.max(...pr)-Math.min(...pr):0;
+    if(span>3)return;out.push({fr,kind,pos,cost:cost+span*0.3+(pr.length?Math.min(...pr):0)*0.08});};
+  if(OPEN[key])add(OPEN[key],'primera posición',0);
+  if(EASY[key])add(EASY[key],'fácil',0.8);
+  const shift=(sh,k)=>sh.map(v=>v<0?-1:v+k);
+  for(const [SH,str,name,c] of [[ESH,4,'cejilla en 6ª',2],[ASH,9,'cejilla en 5ª',2],[DSH,2,'forma de Re',2.6],[CSH,0,'forma de Do',3.6]]){
+    if(!SH[s])continue;const base=(root-str+12)%12;
+    for(const k of [base,base+12])if(k<=12)add(shift(SH[s],k),k===0?'primera posición':name,k===0?0.4:c);}
+  out.sort((a,b)=>a.cost-b.cost);return out;
 }
+function guitarShape(root,q){const L=guitarShapes(root,q);return L.length?{fr:L[0].fr,open:L[0].kind==='primera posición'}:{fr:[-1,-1,-1,-1,-1,-1],open:false};}
 function fingers(fr){
   const pr=fr.map((f,i)=>({f,i})).filter(o=>o.f>0),res=fr.map(()=>0);if(!pr.length)return {res,barre:null};
   const min=Math.min(...pr.map(o=>o.f)),at=pr.filter(o=>o.f===min),lo=at[0].i,hi=at[at.length-1].i;
@@ -49,20 +68,37 @@ function fretSVG(fr,open,root,ivs,title,small){
   return `<svg viewBox="0 0 ${W} ${H}" class="fsvg${small?' sm':''}" role="img" aria-label="${esc(title)}">${g}</svg>`;
 }
 // ================= Ukelele (búsqueda automática de posición) =================
-function ukeShape(root,q){
-  const tones=QUAL[q].iv.map(i=>(root+i)%12),need=tones.length===4?tones.filter((_,j)=>j!==2):tones,OP=[67,60,64,69];let best=null;
-  for(let s=0;s<=7;s++){const cand=OP.map(o=>{const c=[];for(let f=0;f<=s+3;f++)if((f===0||f>=Math.max(1,s))&&tones.includes((o+f)%12))c.push(f);return c;});
+function ukeShapes(root,q){
+  const tones=QUAL[q].iv.map(i=>(root+i)%12),need=tones.length===4?tones.filter((_,j)=>j!==2):tones,OP=[67,60,64,69],out=[],seen=new Set();
+  for(let s=0;s<=9;s++){let best=null;const cand=OP.map(o=>{const c=[];for(let f=0;f<=s+3;f++)if((f===0||f>=Math.max(1,s))&&tones.includes((o+f)%12))c.push(f);return c;});
     if(cand.some(c=>!c.length))continue;
     const rec=(i,cur)=>{if(i===4){const pcs=cur.map((f,k)=>(OP[k]+f)%12);if(!need.every(t=>pcs.includes(t)))return;
         const pr=cur.filter(f=>f>0),span=pr.length?Math.max(...pr)-Math.min(...pr):0;if(span>3)return;
-        const sc=cur.reduce((a,b)=>a+b,0)+span*2+pr.length+(new Set(pcs).size<tones.length?3:0);
+        const sc=cur.reduce((a,b)=>a+b,0)*0.25+span*2+pr.length+(new Set(pcs).size<tones.length?3:0);
         if(!best||sc<best.sc)best={sc,fr:[...cur]};return;}
-      for(const f of cand[i]){cur.push(f);rec(i+1,cur);cur.pop();}};rec(0,[]);}
-  return best?best.fr:[0,0,0,0];
+      for(const f of cand[i]){cur.push(f);rec(i+1,cur);cur.pop();}};rec(0,[]);
+    if(best&&!seen.has(best.fr.join(','))){seen.add(best.fr.join(','));const pr=best.fr.filter(f=>f>0);
+      out.push({fr:best.fr,kind:pr.length&&Math.min(...pr)>3?'arriba en el mástil':'',pos:pr.length?pr.reduce((a,b)=>a+b,0)/pr.length:0,cost:best.sc});}}
+  out.sort((a,b)=>a.cost-b.cost);return out.slice(0,5);
 }
+function ukeShape(root,q){const L=ukeShapes(root,q);return L.length?L[0].fr:[0,0,0,0];}
+// ================= Elegir la posición: la más fácil, pero cerca de la anterior para no saltar por el mástil =================
+// st.pos[nombre] = posición elegida a mano por el usuario (tocando el diagrama)
+const VL={prev:{},cur:{}};
+const voicingDist=(a,b)=>!a||!b?0:a.notes?a.notes.reduce((s,n,i)=>s+Math.abs(n-(b.notes[i]??b.notes[b.notes.length-1])),0)/4:Math.abs(a.pos-b.pos);
+function pickVoicing(list,id,ref){if(!list.length)return {v:null,i:0,n:0};
+  const man=(st.pos||{})[st.inst+':'+id];if(man!=null)return {v:list[man%list.length],i:man%list.length,n:list.length};
+  let bi=0,bs=Infinity;list.forEach((v,i)=>{const sc=v.cost+(ref?voicingDist(v,ref)*(st.inst==='piano'?0.5:0.55):v.pos*0.05);if(sc<bs){bs=sc;bi=i;}});
+  return {v:list[bi],i:bi,n:list.length};}
 // ================= Piano =================
-function pianoSVG(root,q,title){
-  const lo=48,hi=83,ivs=QUAL[q].iv,rh=ivs.map(i=>60+root+i),lh=48+root,fing=ivs.length===3?[1,3,5]:[1,2,3,5];
+const INV=['posición fundamental','1ª inversión','2ª inversión','3ª inversión'];
+function pianoShapes(root,q){const ivs=QUAL[q].iv,base=ivs.map(i=>root+i),out=[];
+  for(let k=0;k<ivs.length;k++){let n=base.slice(k).concat(base.slice(0,k).map(x=>x+12));
+    while(n[0]<53)n=n.map(x=>x+12);while(n[0]>=65)n=n.map(x=>x-12);
+    out.push({notes:n,kind:INV[k],cost:k?0.6:0,pos:n[0]});}
+  return out;}
+function pianoSVG(root,q,title,rhNotes,kind){
+  const lo=48,hi=83,ivs=QUAL[q].iv,rh=rhNotes||ivs.map(i=>60+root+i),lh=48+root,fing=rh.length===3?[1,3,5]:[1,2,3,5];
   const isB=m=>[1,3,6,8,10].includes(m%12),whites=[];for(let m=lo;m<=hi;m++)if(!isB(m))whites.push(m);
   const ww=14,W=whites.length*ww,H=120,wx={};whites.forEach((m,i)=>wx[m]=i*ww);let g='',b='';
   const lab=(m,x,y,cls,f)=>`<circle cx="${x}" cy="${y}" r="6" class="${cls}"/><text x="${x}" y="${y+3.5}" class="pf" text-anchor="middle">${f}</text>`;
@@ -71,7 +107,7 @@ function pianoSVG(root,q,title){
   for(let m=lo;m<=hi;m++)if(isB(m)){const x=wx[m-1]+ww-4.5,on=rh.includes(m)||m===lh;
     b+=`<rect x="${x}" y="22" width="9" height="56" class="bk${on?(m===lh?' lh':' on'):''}"/>`;
     if(rh.includes(m))b+=lab(m,x+4.5,68,'pd',fing[rh.indexOf(m)]);if(m===lh)b+=lab(m,x+4.5,68,'pdl',5);}
-  const t=`<text x="${W/2}" y="14" class="t" text-anchor="middle">${esc(title)}</text>`;
+  const t=`<text x="${W/2}" y="14" class="t" text-anchor="middle">${esc(title)}${kind?' · '+esc(kind):''}</text>`;
   return `<svg viewBox="-1 0 ${W+2} ${H}" class="psvg" role="img" aria-label="${esc(title)}">${t}${g}${b}</svg>`;
 }
 // ================= Bajo =================
@@ -88,17 +124,26 @@ function bassSVG(root,q,title){
       g+=`<circle cx="${x}" cy="${y}" r="9" class="${iv===0?'dotR':'dot'}${box?' box':' faint'}"/><text x="${x}" y="${y+4}" class="fn" text-anchor="middle">${lab}</text>`;}});
   return `<svg viewBox="0 0 ${W} ${H}" class="bsvg" role="img" aria-label="${esc(title)}">${g}</svg>`;
 }
+// small=true es el diagrama de "siguiente": se elige cerca del actual. El actual se elige cerca del anterior.
 function diagram(c,small){
   if(!c||c.q<0)return `<div class="nc">Sin acorde (silencio o percusión)</div>`;
-  const r=c.root,q=c.q,title=nm(r,q);
-  if(st.inst==='guitar'){const cr=(r-st.capo+12)%12,s=guitarShape(cr,q),t=st.capo?`${nm(cr,q)} (suena ${title})`:title;return fretSVG(s.fr,s.open,cr,{},t,small);}
-  if(st.inst==='uke')return fretSVG(ukeShape(r,q),false,r,{},title,small);
-  if(st.inst==='piano')return small?`<div class="mini">${esc(title)}</div>`:pianoSVG(r,q,title);
-  return small?`<div class="mini">${esc(title)}</div>`:bassSVG(r,q,title);
+  const r=c.root,q=c.q,title=nm(r,q),inst=st.inst;
+  if(inst==='bass')return small?`<div class="mini">${esc(title)}</div>`:bassSVG(r,q,title);
+  const cr=inst==='guitar'?(r-st.capo+12)%12:r,id=cr+':'+q,list=inst==='guitar'?guitarShapes(cr,q):inst==='uke'?ukeShapes(r,q):pianoShapes(r,q);
+  if(!small&&VL.cur[inst]&&VL.cur[inst].id!==id)VL.prev[inst]=VL.cur[inst].v;
+  const ref=small?(VL.cur[inst]||{}).v:VL.prev[inst],P=pickVoicing(list,id,ref);if(!P.v)return `<div class="mini">${esc(title)}</div>`;
+  if(!small)VL.cur[inst]={id,v:P.v};
+  const more=!small&&P.n>1?`<button class="pos" data-id="${id}" data-n="${P.n}" data-i="${P.i}" title="Ver otra forma de tocarlo">Posición ${P.i+1} de ${P.n}${P.v.kind?' · '+esc(P.v.kind):''} ↻</button>`:'';
+  if(inst==='piano')return small?`<div class="mini">${esc(title)}</div>`:pianoSVG(r,q,title,P.v.notes,P.v.kind)+more;
+  const t=inst==='guitar'&&st.capo?`${nm(cr,q)} (suena ${title})`:title;
+  return fretSVG(P.v.fr,P.v.kind==='primera posición',cr,{},t,small)+more;
 }
+// Tocar "Posición X de N" pasa a la siguiente forma y la recuerda para ese acorde
+document.addEventListener('click',e=>{const b=e.target.closest('.pos');if(!b)return;e.stopPropagation();st.pos=st.pos||{};
+  st.pos[st.inst+':'+b.dataset.id]=(+b.dataset.i+1)%(+b.dataset.n);savePref();document.dispatchEvent(new Event('prefs'));},true);
 const NOTE_TXT={guitar:'Números = dedo (1 índice … 4 meñique). × = no tocar esa cuerda, ○ = cuerda al aire. En naranja, la nota raíz.',
  uke:'Afinación GCEA. Números de abajo = intervalo de cada cuerda respecto a la raíz (R).',
- piano:'Mano derecha: acorde en posición fundamental con digitación 1-3-5 (o 1-2-3-5). Mano izquierda (azul): la raíz con el dedo 5.',
+ piano:'Mano derecha: se elige la inversión más cercana al acorde anterior, para mover poco la mano (dedos 1-3-5 o 1-2-3-5). Mano izquierda (azul): la raíz con el dedo 5.',
  bass:'Resaltado: el patrón más cómodo (raíz R, quinta 5, tercera 3). Lo atenuado son las mismas notas en otras zonas del mástil.'};
 
 

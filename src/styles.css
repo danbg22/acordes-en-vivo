@@ -144,3 +144,6 @@ body.hasbar{padding-bottom:84px}
 .gph{position:absolute;top:8px;bottom:8px;left:30%;width:3px;margin-left:-1px;background:var(--acc);border-radius:2px;z-index:3;pointer-events:none;box-shadow:0 0 0 2px var(--soft)}
 .cell.cur{background:#ffe3db;color:var(--ink)}.cell.cur b{color:var(--ink)}
 :root[data-theme=dark] .cell.cur,.cell.cur{background:light-dark(#ffe3db,#4a2a22)}
+/* Botón para cambiar de posición (otra forma de tocar el mismo acorde) */
+.pos{display:block;margin:6px auto 0;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;font:600 12.5px inherit;cursor:pointer}
+.pos:hover{border-color:var(--acc);color:var(--acc)}

@@ -75,6 +75,38 @@ function keyFromChords(segs){let tot=0;for(const s of segs)if(s.q>=0)tot+=s.end-
     if(!best||sc>best.sc)best={...k,sc};}
   return {tonic:best.tonic,mode:best.mode,score:0.9,alt:{tonic:(best.tonic+(best.mode==='mayor'?9:3))%12,mode:best.mode==='mayor'?'menor':'mayor',score:0}};}
 
+// ---- Decodificar acordes a partir de rasgos por pulso: plantillas + Viterbi.
+// opt.repeat: suavizado por repetición. Si un pasaje de la canción se parece mucho a otro (estribillo, intro que vuelve…),
+// se promedian sus rasgos para que la misma parte reciba los mismos acordes cada vez.
+function repeatSmooth(bf,L=8,thr=0.82){
+  const N=bf.length,cz=bf.map(x=>{const m=x.c.reduce((a,v)=>a+v,0)/12;const d=x.c.map(v=>v-m);const n=Math.hypot(...d)||1;return d.map(v=>v/n);});
+  const sim=(i,j)=>{let s=0,k=0;for(let o=-L/2;o<L/2;o++){const a=i+o,b=j+o;if(a<0||b<0||a>=N||b>=N)continue;let d=0;for(let q=0;q<12;q++)d+=cz[a][q]*cz[b][q];s+=d;k++;}return k?s/k:0;};
+  const out=bf.map(x=>({...x,c:x.c.slice(),b:x.b.slice()}));
+  for(let i=0;i<N;i++){if(bf[i].sil)continue;const nb=[];
+    for(let j=0;j<N;j++){if(Math.abs(i-j)<L||bf[j].sil)continue;const v=sim(i,j);if(v>=thr)nb.push([v,j]);}
+    nb.sort((a,b)=>b[0]-a[0]);const use=nb.slice(0,6);if(!use.length)continue;
+    const w0=1,wt=w0+use.reduce((a,[v])=>a+v*0.8,0);
+    for(let q=0;q<12;q++){let c=bf[i].c[q]*w0,b=bf[i].b[q]*w0;for(const [v,j] of use){c+=bf[j].c[q]*v*0.8;b+=bf[j].b[q]*v*0.8;}out[i].c[q]=c/wt;out[i].b[q]=b/wt;}}
+  return out;
+}
+function decodeBeats(bf,key,opt={}){
+  if(!bf.length)return [];if(opt.repeat)bf=repeatSmooth(bf);
+  const tpl=[];for(let r=0;r<12;r++)QUAL.forEach((Q,q)=>{if(Q.noDetect)return;const v=new Array(12).fill(0);
+    Q.iv.forEach((iv,j)=>v[(r+iv)%12]=j===3?0.75:1);tpl.push({r,q,v,w:Q.w,dia:key?isDiatonic(key,r,q):false});});
+  const S=tpl.length+1,emit=bf.map(x=>{const row=new Float64Array(S);const bm=Math.max(...x.b)||1;
+    tpl.forEach((T_,s)=>{row[s]=corr(x.c,T_.v)*T_.w+0.12*x.b[T_.r]/bm+(T_.dia?(opt.dia??0.06):0);});row[S-1]=x.sil?3:0.2;return row;});
+  const pen=opt.pen??0.35;let delta=Float64Array.from(emit[0]);const bp=[];
+  for(let b=1;b<emit.length;b++){let mx=-Infinity,mi=0;for(let s=0;s<S;s++)if(delta[s]>mx){mx=delta[s];mi=s;}
+    const nd=new Float64Array(S),ptr=new Int32Array(S);
+    for(let s=0;s<S;s++){if(delta[s]>=mx-pen){nd[s]=delta[s]+emit[b][s];ptr[s]=s;}else{nd[s]=mx-pen+emit[b][s];ptr[s]=mi;}}
+    delta=nd;bp.push(ptr);}
+  let s=0;for(let i=1;i<S;i++)if(delta[i]>delta[s])s=i;
+  const path=[s];for(let b=bp.length-1;b>=0;b--){s=bp[b][s];path.push(s);}path.reverse();
+  const segs=[];
+  path.forEach((st,b)=>{const r=st===S-1?-1:tpl[st].r,q=st===S-1?-1:tpl[st].q,L_=segs[segs.length-1];
+    if(L_&&L_.root===r&&L_.q===q){L_.end=bf[b].e;L_.beats++;}else segs.push({start:bf[b].s,end:bf[b].e,root:r,q,beats:1,b0:b});});
+  return segs;
+}
 async function analyze(x,sr,onProgress=()=>{},opt={}){
   const L=x.length, dur=L/sr;
   // ---- 1) Cromagrama: cuánta energía tiene cada una de las 12 notas en cada instante
@@ -114,7 +146,7 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
   // Tempo por autocorrelación
   let best=-1,bestLag=fps/2;
   for(let lag=Math.floor(60*fps/200);lag<=Math.ceil(60*fps/55);lag++){let s=0;for(let t=0;t+lag<T;t++)s+=on[t]*on[t+lag];s/=(T-lag);
-    const bpm=60*fps/lag, w=Math.exp(-0.5*(Math.log2(bpm/115)/0.9)**2);if(s*w>best){best=s*w;bestLag=lag;}}
+    const bpm=60*fps/lag, w=opt.bpmHint?Math.exp(-0.5*(Math.log2(bpm/opt.bpmHint)/0.15)**2):Math.exp(-0.5*(Math.log2(bpm/115)/0.9)**2);if(s*w>best){best=s*w;bestLag=lag;}}
   const bpm=60*fps/bestLag;
   // Pulsos por programación dinámica (Ellis 2007)
   const p=bestLag,score=new Float64Array(T),back=new Int32Array(T).fill(-1);
@@ -135,32 +167,20 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
   // ---- 4) Acordes por pulso: plantillas + suavizado (Viterbi)
   const bounds=[0,...beats.filter(b=>b>0.15&&b<dur-0.15),dur];
   const frameT=f=>(f*H+N/2)/sr, rmsMax=[...rms].sort((a,b)=>a-b)[Math.floor(F*0.95)]||1;
-  const tpl=[];for(let r=0;r<12;r++)QUAL.forEach((Q,q)=>{if(Q.noDetect)return;const v=new Array(12).fill(0);
-    Q.iv.forEach((iv,j)=>v[(r+iv)%12]=j===3?0.75:1);tpl.push({r,q,v,w:Q.w,dia:isDiatonic(key,r,q)});});
-  const S=tpl.length+1,emit=[];
+  // Rasgos por pulso: notas (c) y bajo (b) promediados dentro de cada pulso
+  const bf=[];
   for(let b=0;b+1<bounds.length;b++){
     const c=new Float64Array(12),bs=new Float64Array(12);let e=0,n=0;
     for(let f=0;f<F;f++){const t=frameT(f);if(t>=bounds[b]&&t<bounds[b+1]){for(let i=0;i<12;i++){c[i]+=chroma[f*12+i];bs[i]+=bass[f*12+i];}e+=rms[f];n++;}}
     if(!n){const f=Math.min(F-1,Math.max(0,Math.round((bounds[b]*sr-N/2)/H)));for(let i=0;i<12;i++){c[i]=chroma[f*12+i];bs[i]=bass[f*12+i];}e=rms[f];n=1;}
-    const bm=Math.max(...bs)||1,silent=e/n<rmsMax*0.04;
-    const row=new Float64Array(S);
-    tpl.forEach((T_,s)=>{row[s]=corr(c,T_.v)*T_.w+0.12*bs[T_.r]/bm+(T_.dia?(opt.dia??0.06):0);});
-    row[S-1]=silent?3:0.2; emit.push(row);
+    const cm=Math.max(...c)||1,bm=Math.max(...bs)||1;
+    bf.push({s:bounds[b],e:bounds[b+1],c:Array.from(c,v=>Math.round(v/cm*100)/100),b:Array.from(bs,v=>Math.round(v/bm*100)/100),sil:e/n<rmsMax*0.04});
   }
-  const pen=opt.pen??0.35;let delta=Float64Array.from(emit[0]);const bp=[];
-  for(let b=1;b<emit.length;b++){let mx=-Infinity,mi=0;for(let s=0;s<S;s++)if(delta[s]>mx){mx=delta[s];mi=s;}
-    const nd=new Float64Array(S),ptr=new Int32Array(S);
-    for(let s=0;s<S;s++){if(delta[s]>=mx-pen){nd[s]=delta[s]+emit[b][s];ptr[s]=s;}else{nd[s]=mx-pen+emit[b][s];ptr[s]=mi;}}
-    delta=nd;bp.push(ptr);}
-  let s=0;for(let i=1;i<S;i++)if(delta[i]>delta[s])s=i;
-  const path=[s];for(let b=bp.length-1;b>=0;b--){s=bp[b][s];path.push(s);}path.reverse();
-  const segs=[];
-  path.forEach((st,b)=>{const r=st===S-1?-1:tpl[st].r,q=st===S-1?-1:tpl[st].q,L_=segs[segs.length-1];
-    if(L_&&L_.root===r&&L_.q===q){L_.end=bounds[b+1];L_.beats++;}else segs.push({start:bounds[b],end:bounds[b+1],root:r,q,beats:1,b0:b});});
+  const segs=decodeBeats(bf,key,opt);
   // Compás: elegir en qué pulso caen más cambios de acorde (asumimos 4/4)
   const cnt=[0,0,0,0];segs.forEach(g=>cnt[g.b0%4]++);const phase=cnt.indexOf(Math.max(...cnt));
   onProgress(1,'¡Listo!');
-  return {dur,bpm,beats:bounds.slice(1,-1),phase,key,segs,chroma,chromaHop:H/sr,chromaOff:N/2/sr,frames:F};
+  return {dur,bpm,beats:bounds.slice(1,-1),phase,key,segs,beatFeat:bf,chroma,chromaHop:H/sr,chromaOff:N/2/sr,frames:F};
 }
 
 // ---- Canción de demostración sintetizada (para probar sin archivo)
@@ -185,4 +205,4 @@ function demoSong(sr=22050,spec,bpm=96){
   let m=0;for(const v of x)m=Math.max(m,Math.abs(v));for(let i=0;i<x.length;i++)x[i]*=0.8/m;
   return {x,sr,prog,bpm,items};
 }
-if(typeof module!=='undefined')module.exports={keyFromChords,setSpell,analyze,demoSong,chordName,roman,NOTES,QUAL,QI,isDiatonic,detectKey};
+if(typeof module!=='undefined')module.exports={decodeBeats,repeatSmooth,keyFromChords,setSpell,analyze,demoSong,chordName,roman,NOTES,QUAL,QI,isDiatonic,detectKey};
