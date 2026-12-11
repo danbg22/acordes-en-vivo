@@ -59,7 +59,7 @@ async function listen(kind){
     freq=new Float32Array(analyser.frequencyBinCount);pcMap=new Int8Array(freq.length).fill(-1);bassMap=new Int8Array(freq.length).fill(-1);
     for(let k=1;k<freq.length;k++){const f=k*actx.sampleRate/analyser.fftSize,m=Math.round(12*Math.log2(f/440)+69),pc=((m%12)+12)%12;
       if(f>=60&&f<=2100)pcMap[k]=pc;if(f>=40&&f<=250)bassMap[k]=pc;}
-    startCapture(srcNode);ema.fill(0);bema.fill(0);chal=-1;acc=0;live=-1;silentN=0;listenKind=kind;timer=setInterval(step,100);setListenUI();
+    startCapture(srcNode);Ear.load();ema.fill(0);bema.fill(0);chal=-1;acc=0;live=-1;silentN=0;listenKind=kind;timer=setInterval(step,100);setListenUI();
   }catch(e){stopListen();$('#lmsg').textContent=e.name==='NotAllowedError'?'Permiso denegado. Vuelve a intentarlo y acepta compartir el audio.':(e.message||String(e));}
 }
 function stopListen(){clearInterval(timer);timer=null;clearInterval(refTimer);refTimer=null;if(proc){proc.onaudioprocess=null;proc=null;}if(run){const r=run;run=null;refine(r,true);}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
@@ -115,14 +115,14 @@ function record(t){
 }
 // ---------- Repaso fino: cada 8 s se analiza lo recién escuchado con pulso + Viterbi (igual que el modo archivo).
 // El audio vive sólo en memoria mientras escuchas; nunca se guarda ni se descarga.
-const RSR=11025,CAPLAT=0.15;let proc=null,run=null,busy=false,refTimer=null;
+const RSR=EAR_SR,CAPLAT=0.15;let proc=null,run=null,busy=false,refTimer=null;
 function startCapture(srcNode){
   proc=actx.createScriptProcessor(4096,1,1);const mute=actx.createGain();mute.gain.value=0;srcNode.connect(proc);proc.connect(mute);mute.connect(actx.destination);
   const ratio=actx.sampleRate/RSR;let ps=0,pc=0,ip=0,nb=ratio;
   proc.onaudioprocess=e=>{
     if(!vplaying()){if(run){const r=run;run=null;refine(r,true);}return;}
     const x=e.inputBuffer.getChannelData(0),vt=vtime()-x.length/actx.sampleRate-CAPLAT;
-    if(!run||Math.abs(vt-(run.t0+run.n/RSR))>0.6||run.n+RSR>run.buf.length){if(run)refine(run,true);run={t0:Math.max(0,vt),buf:new Float32Array(RSR*360),n:0,done:0,sum:0,cnt:0};ps=0;pc=0;ip=0;nb=ratio;}
+    if(!run||Math.abs(vt-(run.t0+run.n/RSR))>0.6||run.n+RSR>run.buf.length){if(run)refine(run,true);run={t0:Math.max(0,vt),buf:new Float32Array(RSR*360),n:0,done:0,sum:0,cnt:0,post:null,postN:0};ps=0;pc=0;ip=0;nb=ratio;}
     run.sum+=vt-run.n/RSR;run.cnt++;run.t0=run.sum/run.cnt; // promedio: el tiempo de YouTube es poco preciso
     for(let i=0;i<x.length;i++){ps+=x[i];pc++;ip++;if(ip>=nb){run.buf[run.n++]=ps/pc;ps=0;pc=0;nb+=ratio;}}
   };
@@ -130,11 +130,21 @@ function startCapture(srcNode){
 }
 async function refine(r,final){
   if(busy||!r||r.n<6*RSR||r.n===r.done)return;busy=true;
-  try{const n=r.n,W=Math.min(n,75*RSR),off=n-W,t0=r.t0+off/RSR,A=await analyze(r.buf.slice(off,n),RSR);
+  try{const n=r.n,W=Math.min(n,75*RSR),off=n-W,t0=r.t0+off/RSR;
+    // 1) Red neuronal sólo sobre lo nuevo (con 2 s de solape), guardando las notas ya calculadas
+    let notes=null;
+    if(!Ear.failed){const from=Math.max(0,Math.floor((r.postN/EAR_FPS-2)*RSR)),res=await Ear.notes(r.buf.slice(from,n));
+      if(res){const fo=Math.round(from/RSR*EAR_FPS),F=res.post.length/88,keep=Math.max(0,r.postN-Math.round(EAR_FPS));
+        if(!r.post||r.post.length<(fo+F)*88){const np=new Float32Array(Math.ceil((fo+F)*88*1.5));if(r.post)np.set(r.post.subarray(0,r.postN*88));r.post=np;}
+        for(let i=0;i<F;i++)if(fo+i>=keep)r.post.set(res.post.subarray(i*88,i*88+88),(fo+i)*88);r.postN=fo+F;
+        const f0=Math.floor(off/RSR*EAR_FPS);notes={post:r.post.subarray(f0*88,r.postN*88),fps:EAR_FPS,shift:off/RSR-f0/EAR_FPS};}
+      else Ear.failed=true;}
+    // 2) Pulso + acordes (Viterbi) sobre la ventana, combinando cromagrama y notas de la red
+    const A=await analyze(half(r.buf.subarray(off,n)),RSR/2,()=>{},notes?{notes,mix:EAR_MIX}:{});
     const lo=t0+(off>0?6:0),hi=t0+W/RSR-(final?0:2);
     const add=A.segs.map(g=>({s:Math.max(lo,t0+g.start),e:Math.min(hi,t0+g.end),r:g.root,q:g.q,src:'beat'})).filter(g=>g.e-g.s>0.05);
     song.beats=(song.beats||[]).filter(b=>b<lo||b>=hi).concat(A.beats.map(b=>t0+b).filter(b=>b>=lo&&b<hi)).sort((a,b)=>a-b);
-    integrate(lo,hi,add);song.bpm=song.bpm?song.bpm*0.7+A.bpm*0.3:A.bpm;r.done=n;}
+    integrate(lo,hi,add);song.bpm=song.bpm?song.bpm*0.7+A.bpm*0.3:A.bpm;r.done=n;song.ear=!!notes;}
   catch(e){console.warn(e);}finally{busy=false;}
 }
 const cut=(S,lo,hi)=>{const o=[];for(const x of S){if(x.e<=lo||x.s>=hi){o.push(x);continue;}if(x.s<lo)o.push({...x,e:lo});if(x.e>hi)o.push({...x,s:hi});}return o;};

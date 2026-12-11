@@ -94,6 +94,13 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
     for(let i=0;i<12;i++){chroma[f*12+i]=Math.sqrt(chroma[f*12+i]);bass[f*12+i]=Math.sqrt(bass[f*12+i]);}
     if(f%150===0){onProgress(0.05+0.45*f/F,'Escuchando las notas…');await tick();}
   }
+  // ---- 1b) Opcional: notas detectadas por la red neuronal (Basic Pitch). Sustituyen o se mezclan con el cromagrama.
+  if(opt.notes){const {post,fps}=opt.notes,sh=opt.notes.shift||0,P=post.length/88,mix=opt.mix??1;
+    for(let f=0;f<F;f++){const tc=(f*H+N/2)/sr+sh,a=Math.max(0,Math.floor((tc-0.09)*fps)),b=Math.min(P,Math.ceil((tc+0.09)*fps));
+      const c=new Float64Array(12),bs=new Float64Array(12);
+      for(let i=a;i<b;i++)for(let k=0;k<88;k++){const v=post[i*88+k];if(v<0.05)continue;const m=21+k,pc=m%12;c[pc]+=v;if(m<=52)bs[pc]+=v*(1.5-(m-21)/31);}
+      let cm=0,dm=0,bm=0,em=0;for(let i=0;i<12;i++){cm=Math.max(cm,c[i]);dm=Math.max(dm,chroma[f*12+i]);bm=Math.max(bm,bs[i]);em=Math.max(em,bass[f*12+i]);}
+      for(let i=0;i<12;i++){chroma[f*12+i]=mix*(cm?c[i]/cm:0)+(1-mix)*(dm?chroma[f*12+i]/dm:0);if(bm)bass[f*12+i]=mix*bs[i]/bm+(1-mix)*(em?bass[f*12+i]/em:0);}}}
   // ---- 2) Ataques (onsets) para encontrar el pulso
   const n2=512,h2=128,fft2=makeFFT(n2),w2=hann(n2),T=Math.max(1,Math.floor((L-n2)/h2)+1);
   const on=new Float64Array(T),r2=new Float64Array(n2),i2=new Float64Array(n2);let prev=new Float64Array(n2/2),cur=new Float64Array(n2/2);

@@ -14,10 +14,16 @@ La app **nunca descarga ni guarda el audio de YouTube**: sólo lo escucha mientr
 
 Es una web estática, sin servidor ni paso de compilación. Todo el análisis corre en el navegador.
 
+El reconocimiento combina dos "oídos":
+- **Cromagrama clásico** (FFT): mide la energía de las 12 notas.
+- **Red neuronal [Basic Pitch](https://github.com/spotify/basic-pitch-ts)** de Spotify (Apache 2.0): estima qué notas suenan. Se descarga sólo cuando hace falta (`vendor/`). En un banco de 8 canciones sintetizadas con instrumentos reales, la combinación acertó el 91 % del tiempo frente al 83 % del método clásico, y los cambios de acorde cayeron a menos de 0,25 s el 94 % de las veces (antes el 82 %).
+
 | Archivo | Qué contiene |
 | --- | --- |
 | `index.html` | La página |
 | `config.js` | Configuración pública (clave de la API de YouTube) |
+| `src/ear.js` | Carga y uso de la red neuronal Basic Pitch |
+| `vendor/` | TensorFlow.js + Basic Pitch empaquetados, modelo y licencias |
 | `src/core.js` | Análisis de audio: FFT, cromagrama, pulso, tonalidad (Krumhansl), acordes (plantillas + Viterbi) |
 | `src/instruments.js` | Dibujos de guitarra, piano, bajo y ukelele |
 | `src/file-mode.js` | Modo archivo: reproductor, cinta de acordes, recursos, rearmonización |

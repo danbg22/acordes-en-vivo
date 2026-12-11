@@ -111,9 +111,9 @@ function hear(root,q){ensureCtx();ctx.resume();const t=ctx.currentTime;[48+root,
   const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=440*2**((m-69)/12);
   g.gain.setValueAtTime(0,t+k*0.04);g.gain.linearRampToValueAtTime(0.16,t+k*0.04+0.02);g.gain.exponentialRampToValueAtTime(0.001,t+1.6);o.connect(g).connect(ctx.destination);o.start(t+k*0.04);o.stop(t+1.7);});}
 
-async function runAnalysis(mono,sr,name){
+async function runAnalysis(mono,sr,name,notes){
   $('#prog').hidden=false;const bar=$('#prog i'),lab=$('#prog span');
-  try{A=await analyze(mono,sr,(p,m)=>{bar.style.width=(p*100)+'%';lab.textContent=m;});}
+  try{A=await analyze(mono,sr,(p,m)=>{bar.style.width=(p*100)+'%';lab.textContent=m;},notes?{notes,mix:EAR_MIX}:{});}
   catch(e){lab.textContent='No se pudo analizar este audio: '+e.message;return;}
   {const kc=keyFromChords(A.segs);if(kc)A.key={...A.key,...kc,ranking:A.key.ranking};}
   songName=name;st.tr=0;st.capo=0;offset=0;$('#app').hidden=false;$('#prog').hidden=true;renderAll();
@@ -123,7 +123,11 @@ async function loadFile(file){
   try{const ab=await file.arrayBuffer(),OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
     const dec=await new OAC(1,1,44100).decodeAudioData(ab);buf=dec;
     const off=new OAC(1,Math.ceil(dec.duration*11025),11025),s=off.createBufferSource();s.buffer=dec;s.connect(off.destination);s.start();
-    const r=await off.startRendering();await runAnalysis(r.getChannelData(0),11025,file.name.replace(/\.[^.]+$/,''));}
+    const r=await off.startRendering();
+    // Oído neuronal (si el navegador lo soporta): notas a 22050 Hz
+    $('#prog span').textContent='Escuchando con la red neuronal…';const off2=new OAC(1,Math.ceil(dec.duration*EAR_SR),EAR_SR),s2=off2.createBufferSource();s2.buffer=dec;s2.connect(off2.destination);s2.start();
+    const r2=await off2.startRendering(),notes=await Ear.notes(r2.getChannelData(0),p=>{$('#prog i').style.width=(5+p*40)+'%';},true);
+    await runAnalysis(r.getChannelData(0),11025,file.name.replace(/\.[^.]+$/,''),notes);}
   catch(e){$('#prog span').textContent='No se pudo leer el archivo. Prueba con MP3 o WAV.';}
 }
 async function loadDemo(){pause();const d=demoSong(22050);
