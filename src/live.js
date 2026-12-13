@@ -283,5 +283,5 @@ window.__acv=()=>({t:dtime(),v:vtime(),gP,song,tap}); // para pruebas automátic
 window.ACV={dtime,vtime,playing:vplaying,segs:()=>viewSegs(),segsKey:()=>vKey,vid:()=>vid,title:()=>{if(song.title||vtitle)return song.title||vtitle;try{return player&&player.getVideoData?player.getVideoData().title||'':'';}catch(e){return '';}},
   author:()=>{try{return player&&player.getVideoData?player.getVideoData().author||'':'';}catch(e){return '';}},
   dur:()=>{try{return player&&player.getDuration?player.getDuration()||0:0;}catch(e){return 0;}},
-  seek:t=>{if(player&&vid&&vid!=='demo')player.seekTo(Math.max(0,t),true);}};
+  seek:t=>{if(player&&vid&&vid!=='demo')player.seekTo(Math.max(0,t),true);},beats:()=>song.beats||[]};
 }
