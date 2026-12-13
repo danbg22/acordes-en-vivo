@@ -44,6 +44,9 @@
  <section class="band tools" id="ltools" hidden>
   <div class="card"><h3>Escucha</h3><p id="lmsg" class="sm" role="status"></p><p id="lplayerMsg" class="sm" role="status"></p><button id="lretry" class="btn" hidden>Reintentar video</button><p class="sm" id="lsaved"></p>
    <div class="row"><button id="ltab" class="btn lsrc">Escuchar esta pestaña</button><button id="lmic" class="btn lsrc">Usar micrófono</button><button id="lstop" class="btn" hidden>Dejar de escuchar</button></div>
+   <div class="row ctl"><label class="ctl">Ahorro de batería <select id="lsaver"><option value="auto">Automático</option><option value="on">Activado</option><option value="off">Desactivado</option></select></label></div>
+   <p class="sm" id="lsaverMsg"></p>
+   <label class="ctl" id="lshareBox" hidden><input type="checkbox" id="lshare" checked> Compartir mis acordes con otros (anónimo; sólo acordes y tiempos, nunca audio)</label>
    <p class="sm">Pestaña: Chrome o Edge de computadora; elige "Esta pestaña" y activa "Compartir audio". Micrófono: en el celular, con el sonido por los parlantes. El audio sólo se analiza en memoria; nunca se guarda.</p>
    <button id="ldetect" class="btn" type="button" aria-pressed="false" disabled>Detectar instrumentos en vivo</button>
    <p class="sm">Detecta posibles fuentes en el audio que ya estás escuchando.</p><p id="ldetectResult" class="sm" role="status"></p>
@@ -211,6 +214,7 @@
 <script src="src/mix-storage.js?v=20261213d"></script>
 <script src="src/practice-mix.js?v=20261213d"></script>
 <script src="src/file-mode.js?v=20261213d"></script>
+<script src="src/cloud.js?v=20261213d"></script>
 <script src="src/live.js?v=20261213d"></script>
 <script src="src/lyrics.js?v=20261213d"></script>
 <script>renderLevels();</script>

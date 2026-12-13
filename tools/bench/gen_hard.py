@@ -32,7 +32,7 @@ def build(song, seed):
     rnd = random.Random(seed)
     tpq = 480; bpm = song['bpm']; k = song['key']
     items = [(tr(c.split(':')[0], k), int(c.split(':')[1])) for c in song['prog'].split()]
-    reps = max(2, int(40 / (sum(b for _, b in items) * 60 / bpm)) + 1)
+    reps = max(2, int(float(os.environ.get('LEN', 40)) / (sum(b for _, b in items) * 60 / bpm)) + 1)
     items = items * reps
     pushes = [rnd.random() < 0.4 for _ in items]
     mid = mido.MidiFile(ticks_per_beat=tpq)

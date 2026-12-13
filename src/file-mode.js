@@ -177,7 +177,7 @@ function update(force=false){
     $('#dgNote').textContent=memory?'':(planOn?voicingTip(c,n,plan[i],plan[nIndex]):'')||NOTE_TXT[st.inst];
   }
   $('#nxtIn').textContent=n&&!memory?'en '+Math.max(0,(n.start-t)/(media.playbackRate||1)).toFixed(1)+' s':'';
-  $('#nbar').style.width=!memory?clamp((t-c.start)/Math.max(0.01,c.end-c.start)*100,0,100)+'%':'0';
+  $('#nbar').style.transform='scaleX('+(!memory?clamp((t-c.start)/Math.max(0.01,c.end-c.start),0,1).toFixed(3):0)+')';
   const beats=activeBeats(),count=beatsPerBar(),beat=upperBeat(beats,t),phase=beatPhase(beats);
   const pos=(beat-phase+count)%count;
   const group=$('#beats');
@@ -190,7 +190,7 @@ function update(force=false){
   const f=clamp(Math.round((t-A.chromaOff)/A.chromaHop),0,A.frames-1),ch=A.chroma.subarray(f*12,f*12+12),mx=Math.max(...ch)||1;
   const tones=c.q>=0?QUAL[c.q].iv.map(x=>(c.root-st.tr+x+24)%12):[];
   document.querySelectorAll('#chroma .cb').forEach((el,j)=>{
-    const jj=(j-st.tr+12)%12;el.firstChild.style.height=(ch[jj]/mx*100)+'%';el.classList.toggle('in',tones.includes(jj));
+    const jj=(j-st.tr+12)%12;el.firstChild.style.transform='scaleY('+(ch[jj]/mx).toFixed(2)+')';el.classList.toggle('in',tones.includes(jj));
   });
   $('#lyricFile').hidden=memory||!lyrics.length;paintLyrics($('#lyricFile'),lyrics,t,view);
   practice.tick(t,playing());

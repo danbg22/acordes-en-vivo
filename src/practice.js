@@ -38,6 +38,9 @@ function readStoredSong(id,title=''){
     clean.manual=m;
   }
   if(!title&&typeof saved.title==='string')clean.title=saved.title;
+  // Acordes compartidos: pendiente de subir (dirty) y de dónde vino la versión (cloud)
+  if(saved.dirty===true)clean.dirty=true;
+  if(saved.cloud&&typeof saved.cloud==='object')clean.cloud={at:String(saved.cloud.at||'').slice(0,40),n_user:Number.isInteger(saved.cloud.n_user)?saved.cloud.n_user:0};
   return clean;
 }
 function cutSpans(spans,start,end){

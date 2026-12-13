@@ -14,3 +14,9 @@ Resultado histórico (set difícil, simulación en vivo, asociación anterior po
 
 La métrica actual de cambios se empareja uno a uno. Los cambios omitidos
 reducen la recuperación y los cambios sobrantes se cuentan como extras.
+
+
+## Consumo (2026-12-13)
+- `node tools/bench/consumo-navegador.js 90` (con el repo servido en :8000; `SAVER=on` para el modo ahorro): CPU de la pestaña en Chromium
+  escuchando la demo larga (~4 min). Lo que más gastaba: las barritas de notas con transición CSS de altura (50 relayouts/s).
+- `LEN=200 python3 gen_hard.py long` genera versiones de ~3,5 min de las canciones del set difícil.

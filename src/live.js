@@ -28,6 +28,32 @@ const visible=()=>!$('#lmode').hidden;
 const isDemo=()=>vid==='demo';
 let chartShift=0,planOn=false,plan=[],memory=false,stoppedDemoTime=0;
 
+// ---------- Modo ahorro: menos trabajo cuando el equipo va con batería o es un celular
+// Automático = se activa si el equipo está desenchufado (Battery API, sólo Chrome/Edge), si es un celular o tablet,
+// si tiene pocos núcleos o si el navegador pide ahorrar datos. En ahorro: no se usa la red neuronal en vivo,
+// el repaso fino se hace cada 16 s (en vez de 8) y la pantalla se dibuja a 30 cuadros por segundo.
+const mobile=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+let saverPref='auto',battery=null;try{saverPref=localStorage.getItem('acv-saver')||'auto';}catch{}
+function saverWhy(){
+  if(saverPref==='on')return 'lo activaste tú';if(saverPref==='off')return '';
+  if(mobile)return 'es un celular o tablet';if(battery&&!battery.charging)return 'el equipo está con batería';
+  if((navigator.hardwareConcurrency||8)<=2)return 'el equipo tiene pocos núcleos';
+  if(navigator.connection?.saveData)return 'el navegador pide ahorrar datos';return '';
+}
+const saver=()=>!!saverWhy();
+function saverUI(){
+  const w=saverWhy();$('#lsaver').value=saverPref;
+  $('#lsaverMsg').textContent=w?'Ahorro activo ('+w+'): sin la red neuronal mientras escuchas y con repasos más espaciados. Gasta mucho menos; los acordes pueden salir un poco menos precisos.':
+    'Ahorro apagado: análisis completo con la red neuronal (más preciso, gasta más). Ideal con el cargador puesto.';
+  if(capture)listenUI();
+}
+navigator.getBattery?.().then(b=>{battery=b;b.addEventListener('chargingchange',saverUI);saverUI();}).catch(()=>{});
+$('#lsaver').addEventListener('change',e=>{saverPref=e.target.value;try{localStorage.setItem('acv-saver',saverPref);}catch{}saverUI();});
+saverUI();
+// Las barras de "Lo que suena" sólo se actualizan si están a la vista
+let barsSeen=!window.IntersectionObserver,barEls=null;
+if(window.IntersectionObserver)new IntersectionObserver(es=>{barsSeen=es[0].isIntersecting;}).observe($('#lchroma'));
+
 const panel=$('#livePractice');
 panel.append($('#practiceTemplate').content.cloneNode(true));
 const practice=attachPractice(panel,{
@@ -69,13 +95,14 @@ function loadSong(id,title){
 function markSong(target){if(target.id!=='demo')dirty.set(target.id,target);}
 function touch(target){
   target.segs=combineEdits(target.auto,target.edits);
-  target.ver=(target.ver||0)+1;markSong(target);
+  target.ver=(target.ver||0)+1;target.dirty=true;markSong(target); // dirty: hay acordes nuevos para compartir
 }
 function flushSongs(){
   for(const [id,value] of dirty){
-    const {title,key,segs,bpm,beats,feat,tot,manual,lyrics,auto,edits,instrumentMarks}=value;
+    const {title,key,segs,bpm,beats,feat,tot,manual,lyrics,auto,edits,instrumentMarks,dirty:share,cloud}=value;
     // La vista efectiva se guarda también para compatibilidad con historiales previos.
-    const saved={version:2,title,key,segs,bpm,beats,feat,tot,manual,lyrics,edits,instrumentMarks};
+    const saved={version:2,title,key,segs,bpm,beats,feat,tot,manual,lyrics,edits,instrumentMarks,dirty:share,cloud};
+    Cloud.queue(id,value,!capture); // compartir (agrupado; al parar o corregir, enseguida)
     if(edits.length)saved.auto=auto;
     if(localWrite(lsong(id),saved))dirty.delete(id);
     else if(value===song)$('#lsaved').textContent='El navegador no tiene espacio para guardar este cifrado.';
@@ -152,6 +179,34 @@ function loadVideo(id,title){
   $('#lsaved').textContent=song.segs.length?'Cifrado guardado disponible para las secciones ya analizadas.':'Pulsa «Escuchar» y reproduce el video para reconocer sus acordes.';
   playerMessage('');queuedVideo=id;mountVideo();
   document.dispatchEvent(new CustomEvent('acv-video',{detail:{id,title:song.title,lyrics:song.lyrics}}));
+  useCloud(id);if(song.dirty)Cloud.queue(id,song,true);
+}
+// ---------- Acordes compartidos: al abrir un video se mira si alguien ya lo analizó (src/cloud.js)
+function useCloud(id){
+  if(!Cloud.on)return;
+  Cloud.fetchSong(id).then(c=>{
+    const target=songs.get(id);if(!c||!target||vid!==id)return;
+    // Tus propias correcciones mandan; si no, se usa la versión compartida cuando cubre más canción o trae correcciones a mano
+    const take=!c.mine&&!target.edits.length&&capture?.song!==target&&
+      (!target.segs.length||c.cubre>Cloud.cover(target)+15||c.n_user>0);
+    if(take){
+      target.auto=c.segs.filter(g=>g.src!=='user');target.edits=c.segs.filter(g=>g.src==='user');
+      Object.assign(target,{beats:c.beats,bpm:c.bpm,key:c.key||target.key,feat:[]});
+      touch(target);target.dirty=false;target.cloud={at:c.at,n_user:c.n_user};flushSongs();
+      if(target===song){lastSeg=null;vKey='';gKey='';lastIdx=null;}
+    }
+    if(take||c.mine||(target.cloud&&!target.dirty))$('#lsaved').textContent=c.mine?
+      'Tus acordes de este video están compartidos con la comunidad ('+fmt(c.cubre)+' de canción).':
+      'Acordes compartidos por la comunidad ('+fmt(c.cubre)+' de canción'+(c.n_user?', '+c.n_user+' corregidos a mano':'')+'). Ya puedes tocar sin «Escuchar»; si algo está mal, corrígelo y se comparte tu versión.';
+  }).catch(e=>console.warn('Nube no disponible',e));
+}
+document.addEventListener('acv-cloud',e=>{
+  const t=songs.get(e.detail.vid);if(t){markSong(t);flushSongs();} // guardar que ya no queda nada pendiente
+  if(e.detail.vid===vid&&e.detail.up&&!capture)$('#lsaved').textContent='Tus acordes de este video quedaron compartidos: a la próxima persona le saldrán sin escuchar.';
+});
+if(Cloud.on){
+  $('#lshareBox').hidden=false;$('#lshare').checked=Cloud.share();
+  $('#lshare').addEventListener('change',e=>{Cloud.setShare(e.target.checked);if(e.target.checked&&song){markSong(song);flushSongs();}});
 }
 async function search(text){
   const q=text.trim();if(!q)return;
@@ -266,12 +321,13 @@ async function listen(kind){
     const analyser=ctx.createAnalyser();analyser.fftSize=16384;analyser.smoothingTimeConstant=0;
     src.connect(analyser);
     const freq=new Float32Array(analyser.frequencyBinCount),pcs=new Int8Array(freq.length).fill(-1),bass=new Int8Array(freq.length).fill(-1);
+    let top=2; // sólo hace falta recorrer hasta ~2100 Hz
     for(let i=1;i<freq.length;i++){
       const f=i*ctx.sampleRate/analyser.fftSize,pc=(Math.round(12*Math.log2(f/440)+69)%12+12)%12;
-      if(f>=60&&f<=2100)pcs[i]=pc;
+      if(f>=60&&f<=2100){pcs[i]=pc;top=i;}
       if(f>=40&&f<=250)bass[i]=pc;
     }
-    session={id:attempt,ctx,stream,demo,url,src,analyser,freq,pcs,bass,kind,song,buffer:null};
+    session={id:attempt,ctx,stream,demo,url,src,analyser,freq,pcs,bass,kTop:Math.min(freq.length-1,top+2),kind,song,buffer:null};
     capture=session;session.loop=setInterval(()=>step(session),100);
     stream?.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(capture===session)stopListen();}));
     if(demo){demo.addEventListener('ended',()=>{if(capture===session){finishRun();detector.reset();practice.ended();}});await demo.play();}
@@ -308,7 +364,7 @@ function listenUI(){
   if(!canTab)$('#ltab').hidden=true;
   $('#blisten').textContent=on?'Parar':'Escuchar';$('#blisten').classList.toggle('on',on);
   $('#ldetect').disabled=!on;
-  $('#lmsg').textContent=on?({tab:'Escuchando el audio de esta pestaña…',mic:'Escuchando por el micrófono…',demo:'Escuchando la demo en vivo…'})[capture.kind]:'';
+  $('#lmsg').textContent=on?({tab:'Escuchando el audio de esta pestaña…',mic:'Escuchando por el micrófono…',demo:'Escuchando la demo en vivo…'})[capture.kind]+(saver()?' Modo ahorro.':''):'';
 }
 
 async function attachCapture(s){
@@ -329,7 +385,7 @@ async function attachCapture(s){
   const mute=s.ctx.createGain();mute.gain.value=0;s.src.connect(node).connect(mute).connect(s.ctx.destination);
   s.node=node;
 }
-const RSR=EAR_SR,windowSamples=45*RSR,refineEvery=8*RSR;
+const RSR=EAR_SR,windowSamples=45*RSR,refineEvery=8*RSR,refineGap=()=>saver()?16*RSR:refineEvery;
 let liveEarPending=null;
 function onPCM(s,x,endTime){
   if(capture!==s||s.song!==song)return;
@@ -350,7 +406,7 @@ function onPCM(s,x,endTime){
     r.sum+=sample;r.count++;r.phase++;
     if(r.phase>=ratio){r.buf[r.n++]=r.sum/r.count;r.phase-=ratio;r.sum=0;r.count=0;}
   }
-  if(r.n-r.done>=refineEvery)queueRefinement(r,false);
+  if(r.n-r.done>=refineGap())queueRefinement(r,false);
 }
 function recordInstrumentLabels(labels,time){
   const target=capture?.song;
@@ -376,7 +432,7 @@ function finishRun(){
 }
 function queueRefinement(r,final){
   if(r.n<RSR*3||(!final&&working))return;
-  if(!final&&r.n-r.done<refineEvery)return;
+  if(!final&&r.n-r.done<refineGap())return;
   const startIndex=Math.max(0,Math.min(r.n-3*RSR,r.done-4*RSR));
   const job={song:r.session.song,t0:r.t0+startIndex/RSR*r.rate,rate:r.rate,final,samples:r.buf.slice(startIndex,r.n),overlap:startIndex>0};
   r.done=r.n;
@@ -402,7 +458,7 @@ async function refine(j){
   // Como máximo queda una inferencia neuronal en curso para todo el modo en vivo.
   const base=AnalysisWork('analyze',[pcm,RSR/2,opts]);
   let notes=null;
-  if(!liveEarPending&&!Ear.slow){
+  if(!liveEarPending&&!Ear.slow&&!saver()){
     const neural=Ear.notes(j.samples).catch(()=>null);
     liveEarPending=neural;
     neural.finally(()=>{if(liveEarPending===neural)liveEarPending=null;});
@@ -442,7 +498,7 @@ function step(s){
   s.analyser.getFloatFrequencyData(s.freq);
   const c=new Float64Array(12),b=new Float64Array(12);
   let peak=-200;
-  for(let k=2;k<s.freq.length-1;k++){
+  for(let k=2;k<s.kTop;k++){
     const d=s.freq[k];if(d>peak)peak=d;
     if(d>s.freq[k-1]&&d>=s.freq[k+1]){
       const p=10**(d/10);
@@ -480,9 +536,15 @@ function step(s){
     }else advantage*=0.7;
   }
   const T=templates[live];
-  document.querySelectorAll('#lchroma .cb').forEach((e,j)=>{
-    e.firstChild.style.height=(ema[j]/(em||1)*100)+'%';e.classList.toggle('in',!!T&&QUAL[T.q].iv.some(iv=>(T.r+iv)%12===j));
-  });
+  // Barras con "transform" (las mueve la tarjeta gráfica sin recalcular la página) y sólo si se ven.
+  // Antes usaban altura + transición CSS: obligaban a recalcular la página ~50 veces por segundo.
+  if(!document.hidden&&barsSeen){
+    barEls??=Array.from(document.querySelectorAll('#lchroma .cb'));
+    barEls.forEach((e,j)=>{
+      const v='scaleY('+(ema[j]/(em||1)).toFixed(2)+')';if(e._v!==v){e._v=v;e.firstChild.style.transform=v;}
+      const on=!!T&&QUAL[T.q].iv.some(iv=>(T.r+iv)%12===j);if(e._on!==on){e._on=on;e.classList.toggle('in',on);}
+    });
+  }
   record(Math.max(0,vtime()-L.lag*videoRate()));
 }
 function record(t){
@@ -501,6 +563,11 @@ function record(t){
 }
 
 // Capa gráfica existente: las casillas se cortan en cada cambio y en cada pulso.
+let gAt=0,lastFT=0,laneW=0;const shown={};
+// Escribir en la página sólo cuando el valor cambia (cada escritura obliga al navegador a recalcular y repintar)
+const setText=(sel,v)=>{if(shown[sel]!==v){shown[sel]=v;$(sel).textContent=v;}};
+const setStyle=(sel,prop,v)=>{const k=sel+prop;if(shown[k]!==v){shown[k]=v;$(sel).style[prop]=v;}};
+window.addEventListener('resize',()=>{laneW=0;});
 let vCache=[],vKey='',gKey='',grid=[],gP=97,ppsBpm=0,curCell=-1,pan=0,drag=null,moved=false,lastIdx=null,lastPlay=null;
 function viewSegs(){
   if(!song)return [];
@@ -521,7 +588,10 @@ function renderGrid(V,t){
   const p=(innerWidth<=600?52:58)*ppsBpm/60;
   const key=[vKey,p,end,st.sp,meter()].join(':');
   if(key===gKey)return;
-  gKey=key;gP=p;curCell=-1;
+  // Mientras escuchas la cuadrícula cambia ~10 veces por segundo; rehacerla entera tantas veces gasta mucho.
+  // Se rehace como mucho 2 veces por segundo (1 en ahorro); tus cambios (corregir, nivel, instrumento) vacían gKey y se ven al instante.
+  const nowMs=performance.now();if(gKey&&grid.length&&nowMs-gAt<(saver()?1000:500))return;
+  gAt=nowMs;gKey=key;gP=p;curCell=-1;
   if(!V.length){grid=[];$('#llane').innerHTML='<p class="sm gempty">Aquí aparecerán los acordes analizados.</p>';return;}
   const manual=song.manual;
   const pulses=pulseTimes(b,manual?.origin||0,end,meter());
@@ -544,9 +614,12 @@ function renderGrid(V,t){
       '" style="width:'+((c.e-c.s)*p).toFixed(2)+'px">'+label+'</button>';
   }).join('');
 }
-function frame(){
+function frame(now){
   requestAnimationFrame(frame);
   if(!visible()||!song)return;
+  // En ahorro se dibuja a ~30 cuadros por segundo; en pausa y sin escuchar, a ~10 (basta para arrastrar la cuadrícula)
+  const idle=!capture&&!vplaying()&&!drag,minDt=idle?95:saver()?30:0;
+  if(now-lastFT<minDt)return;lastFT=now;
   const raw=vtime(),playing=vplaying(),t=Math.max(0,raw+st.sync),V=viewSegs(),i=findSpan(V,t);
   practice.tick(raw,playing);
   const immediate=playing&&capture?.song===song&&t>=raw-0.13?templates[live]:null;
@@ -569,9 +642,9 @@ function frame(){
     document.querySelectorAll('#ltabs .tab').forEach(b=>b.setAttribute('aria-pressed',b.dataset.i===st.inst));
     $('#lcapov').textContent=st.capo;$('#lnameSel').value=st.sp?'sp':'en';
   }
-  $('#lnxtIn').textContent=next&&!memory?'en '+Math.max(0,(next.start-t)/videoRate()).toFixed(1)+' s':'';
-  $('#lnbar').style.width=next&&!memory&&Number.isFinite(current?.start)?clamp((t-current.start)/Math.max(0.1,next.start-current.start)*100,0,100)+'%':'0';
-  $('#btime').textContent=fmt(raw);
+  setText('#lnxtIn',next&&!memory?'en '+Math.max(0,(next.start-t)/videoRate()).toFixed(1)+' s':'');
+  setStyle('#lnbar','transform','scaleX('+(next&&!memory&&Number.isFinite(current?.start)?clamp((t-current.start)/Math.max(0.1,next.start-current.start),0,1).toFixed(3):0)+')');
+  setText('#btime',fmt(raw));
   if(playing!==lastPlay){
     lastPlay=playing;$('#bplay').innerHTML=playing?'<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>':
       '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>';
@@ -587,9 +660,10 @@ function frame(){
     gw.querySelector('.cell[data-j="'+j+'"]')?.classList.add('cur');curCell=j;
   }
   if(grid.length){
-    const x=clamp(t,0,grid.at(-1).e)*gP,ph=gw.clientWidth*0.3;
+    laneW||=gw.clientWidth; // leer el ancho en cada cuadro obligaba a recalcular la página
+    const x=clamp(t,0,grid.at(-1).e)*gP,ph=laneW*0.3;
     if(playing)pan=0;
-    $('#llane').style.transform='translate3d('+(ph-x+pan).toFixed(1)+'px,0,0)';
+    setStyle('#llane','transform','translate3d('+(ph-x+pan).toFixed(1)+'px,0,0)');
   }
 }
 
@@ -721,7 +795,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='KeyT'){e.preventDefault();tap();}
 });
 document.addEventListener('prefs',()=>{
-  vKey='';gKey='';lastIdx=null;
+  vKey='';gKey='';lastIdx=null;barEls=null;
   $('#lchroma').innerHTML=NOTES.map(n=>'<div class="cb"><i></i><span>'+esc(st.sp?SOLFEO[n]:n)+'</span></div>').join('');
 });
 $('#lkeyForm').onsubmit=e=>{
@@ -768,7 +842,7 @@ document.addEventListener('library-file',()=>setMode('file'));
 window.addEventListener('resize',()=>{gKey='';});
 window.addEventListener('pagehide',flushSongs);setInterval(flushSongs,10000);
 document.dispatchEvent(new Event('prefs'));listenUI();setSync(0);requestAnimationFrame(frame);
-window.__acv=()=>({t:dtime(),v:vtime(),gP,song,tap});
+window.__acv=()=>({t:dtime(),v:vtime(),gP,song,tap,touch,flushSongs,songs});
 function readVideoData(){
   const data=player?.getVideoData?.();
   return data?.video_id===vid?data:null;
