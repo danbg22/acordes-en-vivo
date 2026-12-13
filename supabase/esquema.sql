@@ -6,7 +6,7 @@
 create table if not exists public.acordes (
   video_id    text        not null check (video_id ~ '^[A-Za-z0-9_-]{11}$'),
   autor       uuid        not null default auth.uid() references auth.users(id) on delete cascade,
-  datos       jsonb       not null check (pg_column_size(datos) < 120000 and jsonb_typeof(datos->'segs') = 'array'),
+  datos       jsonb       not null check (pg_column_size(datos) < 120000 and coalesce(jsonb_typeof(datos->'segs'), '') = 'array'),
   n_user      int         not null default 0 check (n_user between 0 and 2000),  -- acordes corregidos a mano
   cubre       real        not null default 0 check (cubre between 0 and 7200),   -- segundos de canción analizados
   actualizado timestamptz not null default now(),
@@ -45,7 +45,8 @@ create or replace function public.acordes_frenos() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
-    if (select count(*) from public.acordes where autor = new.autor) >= 300 then
+    if not exists (select 1 from public.acordes where video_id = new.video_id and autor = new.autor)
+       and (select count(*) from public.acordes where autor = new.autor) >= 300 then
       raise exception 'Demasiados videos para un solo usuario';
     end if;
   elsif old.actualizado > now() - interval '5 seconds' then

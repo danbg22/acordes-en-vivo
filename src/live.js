@@ -39,6 +39,7 @@ function loadVideo(id,title){
   tot=new Float64Array(12);if(song.tot)song.tot.forEach((v,i)=>tot[i]=v);key=song.key||null;lastSeg=null;
   $('#ltitle').textContent=song.title||'Video de YouTube';
   $('#lsaved').textContent=song.segs.length?`Ya escuchaste este video antes: tienes ${song.segs.length} acordes guardados y verás el siguiente acorde por adelantado.`:'Primera vez con este video: pulsa "Escuchar" y dale a reproducir para que la app saque los acordes.';
+  useCloud(id);if(song.dirty)Cloud.queue(id,song,true); // la nube se consulta mientras carga el reproductor
   if(!ytReady){pendingVid={id,title};loadYT();return;}
   if(player)player.loadVideoById(id);
   else player=new YT.Player('lplayer',{videoId:id,playerVars:{playsinline:1,rel:0,modestbranding:1},events:{onReady:()=>{}}});
@@ -130,7 +131,7 @@ function record(t){
   if(lastSeg&&lastSeg.r===r&&lastSeg.q===q&&t>=lastSeg.e-0.05&&t-lastSeg.e<0.6)lastSeg.e=t;
   else{lastSeg={s:t,e:t+0.1,r,q,src:'live'};S.push(lastSeg);}
   for(let i=S.length-1;i>=0;i--){const g=S[i];if(g!==lastSeg&&g.s<lastSeg.e&&g.e>lastSeg.s){if(g.src&&g.src!=='live'){lastSeg.e=Math.min(lastSeg.e,g.s);continue;}if(g.s>=lastSeg.s)S.splice(i,1);else g.e=lastSeg.s;}}
-  S.sort((a,b)=>a.s-b.s);song.key=key;song.ver=(song.ver||0)+1;
+  S.sort((a,b)=>a.s-b.s);song.key=key;song.ver=(song.ver||0)+1;song.dirty=true;
 }
 // ---------- Repaso fino: cada 8 s se analiza lo recién escuchado con pulso + Viterbi (igual que el modo archivo).
 // El audio vive sólo en memoria mientras escuchas; nunca se guarda ni se descarga.
@@ -186,8 +187,21 @@ function redecode(){const F=song.feat||[];if(!F.length)return;const sm=repeatSmo
     integrate(R[0].s,R[R.length-1].e,segs.map(g=>({s:g.start,e:g.end,r:g.root,q:g.q,src:'beat'})).filter(g=>g.e-g.s>0.05));}}
 const cut=(S,lo,hi)=>{const o=[];for(const x of S){if(x.e<=lo||x.s>=hi){o.push(x);continue;}if(x.s<lo)o.push({...x,e:lo});if(x.e>hi)o.push({...x,s:hi});}return o;};
 function integrate(lo,hi,add){const users=song.segs.filter(g=>g.src==='user');let S=cut(song.segs.filter(g=>g.src!=='user'),lo,hi).concat(add);
-  for(const u of users)S=cut(S,u.s,u.e).concat([u]);S.sort((a,b)=>a.s-b.s);song.segs=S;song.ver=(song.ver||0)+1;lastSeg=null;save();}
-function save(){if(!vid||vid==='demo')return;song.segs=song.segs.filter(g=>g.e-g.s>0.25);song.tot=Array.from(tot);ls.set('acv-song-'+vid,JSON.stringify(song));}
+  for(const u of users)S=cut(S,u.s,u.e).concat([u]);S.sort((a,b)=>a.s-b.s);song.segs=S;song.ver=(song.ver||0)+1;song.dirty=true;lastSeg=null;save();}
+function save(){if(!vid||vid==='demo')return;song.segs=song.segs.filter(g=>g.e-g.s>0.25);song.tot=Array.from(tot);ls.set('acv-song-'+vid,JSON.stringify(song));
+  Cloud.queue(vid,song,!listenKind);} // compartir (agrupado; al parar o corregir, enseguida)
+// ---------- Acordes compartidos: al abrir un video se mira si alguien ya lo analizó
+function useCloud(id){if(!Cloud.on)return;
+  Cloud.fetchSong(id).then(c=>{if(!c||vid!==id)return;
+    const mineUser=Cloud.nUser(song)>0,localCov=Cloud.cover(song);
+    // Tus propias correcciones mandan; si no, se usa la versión compartida cuando cubre más canción o trae correcciones a mano
+    const take=!c.mine&&!mineUser&&!listenKind&&(!song.segs.length||c.cubre>localCov+15||(c.n_user>0&&!Cloud.nUser(song)));
+    if(take){Object.assign(song,{segs:c.segs,beats:c.beats,bpm:c.bpm,key:c.key,feat:[],dirty:false,cloud:{at:c.at,n_user:c.n_user}});song.ver=(song.ver||0)+1;
+      key=c.key||key;lastSeg=null;vKey='';gKey='';lastIdx=null;save();}
+    if(take||c.mine||(song.cloud&&!song.dirty))$('#lsaved').textContent=c.mine?`Tus acordes de este video están compartidos con la comunidad (${fmt(c.cubre)} de canción).`
+      :`Acordes compartidos por la comunidad (${fmt(c.cubre)} de canción${c.n_user?`, ${c.n_user} corregidos a mano`:''}). Ya puedes tocar sin "Escuchar"; si algo está mal, corrígelo y se comparte tu versión.`;
+  }).catch(e=>console.warn('Nube no disponible',e));}
+document.addEventListener('acv-cloud',e=>{if(e.detail.vid===vid&&e.detail.up&&!listenKind)$('#lsaved').textContent='Tus acordes de este video quedaron compartidos: a la próxima persona le saldrán sin escuchar.';});
 
 // ---------- Pantalla
 const canTab=!!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)&&!/Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -277,7 +291,7 @@ $('#llane').addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b
 $('#ledit').addEventListener('click',()=>{editing=!editing;$('#ledit').setAttribute('aria-pressed',editing);$('#ledit').textContent=editing?'Terminar de corregir':'Corregir acordes';$('#llaneWrap').classList.toggle('editing',editing);if(!editing)$('#led').hidden=true;});
 $('#ledCancel').addEventListener('click',()=>{$('#led').hidden=true;});
 $('#ledSave').addEventListener('click',()=>{if(!edSeg)return;const q=+$('#ledQ').value,r=+$('#ledR').value;
-  song.segs=cut(song.segs,edSeg.s,edSeg.e).concat([{s:edSeg.s,e:edSeg.e,r,q,src:'user'}]).sort((a,b)=>a.s-b.s);song.ver=(song.ver||0)+1;lastSeg=null;save();$('#led').hidden=true;lastIdx=null;gKey='';});
+  song.segs=cut(song.segs,edSeg.s,edSeg.e).concat([{s:edSeg.s,e:edSeg.e,r,q,src:'user'}]).sort((a,b)=>a.s-b.s);song.ver=(song.ver||0)+1;song.dirty=true;lastSeg=null;save();$('#led').hidden=true;lastIdx=null;gKey='';});
 $('#ltab').addEventListener('click',()=>listen('tab'));$('#lmic').addEventListener('click',()=>listen('mic'));$('#ldemo').addEventListener('click',()=>listen('demo'));$('#lstop').addEventListener('click',stopListen);
 $('#ltabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;st.inst=b.dataset.i;savePref();document.dispatchEvent(new Event('prefs'));});
 $('#lnameSel').addEventListener('change',e=>{st.sp=e.target.value==='sp';savePref();document.dispatchEvent(new Event('prefs'));});
@@ -285,6 +299,7 @@ $('#lcapom').addEventListener('click',()=>{st.capo=Math.max(0,st.capo-1);documen
 $('#lcapop').addEventListener('click',()=>{st.capo=Math.min(9,st.capo+1);document.dispatchEvent(new Event('prefs'));});
 document.addEventListener('prefs',()=>{lastIdx=null;vKey='';gKey='';barEls=null;$('#lchroma').innerHTML=NOTES.map(n=>`<div class="cb"><i></i><span>${esc(st.sp?SOLFEO[n]:n)}</span></div>`).join('');});
 if(window.IntersectionObserver)new IntersectionObserver(es=>{barsSeen=es[0].isIntersecting;}).observe($('#lchroma'));else barsSeen=true;
+if(Cloud.on){$('#lshareBox').hidden=false;$('#lshare').checked=Cloud.share();$('#lshare').addEventListener('change',e=>{Cloud.setShare(e.target.checked);if(e.target.checked)save();});}
 $('#lsaver').addEventListener('change',e=>{saverPref=e.target.value;ls.set('acv-saver',saverPref);saverUI();});saverUI();
 $('#lkeyForm').addEventListener('submit',e=>{e.preventDefault();apiKey=$('#lkeyIn').value.trim();ls.set('acv-yt-key',apiKey);$('#lkeyMsg').textContent=apiKey?'Clave guardada en este navegador.':'Clave borrada.';});
 if(!CFG.youtubeApiKey&&apiKey)$('#lkeyIn').value=apiKey;
@@ -310,7 +325,7 @@ function tap(){const msg=$('#ltapMsg'),B=song.beats||[];
   setSync(med,true);msg.textContent=`Listo: sincronía ${st.sync>0?'+':''}${st.sync.toFixed(2).replace('.',',')} s`;}
 $('#ltap').addEventListener('click',tap);
 document.addEventListener('keydown',e=>{if(e.code!=='KeyT'||$('#lmode').hidden||!vid||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();tap();});
-window.__acv=()=>({t:dtime(),v:vtime(),gP,song,tap}); // para pruebas automáticas
+window.__acv=()=>({t:dtime(),v:vtime(),gP,song,tap,save,loadVideo}); // para pruebas automáticas
 // Puente para la letra (src/lyrics.js): reloj del video, acordes visibles y datos del video
 window.ACV={dtime,vtime,playing:vplaying,segs:()=>viewSegs(),segsKey:()=>vKey,vid:()=>vid,title:()=>{if(song.title||vtitle)return song.title||vtitle;try{return player&&player.getVideoData?player.getVideoData().title||'':'';}catch(e){return '';}},
   author:()=>{try{return player&&player.getVideoData?player.getVideoData().author||'':'';}catch(e){return '';}},

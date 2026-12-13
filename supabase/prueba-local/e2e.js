@@ -1,0 +1,17 @@
+const {chromium}=require('playwright');const fs=require('fs');
+const YT=`window.YT={Player:function(el,o){this.t=0;this.st=2;this.loadVideoById=()=>{};this.getCurrentTime=()=>this.t;this.getPlayerState=()=>this.st;this.getDuration=()=>200;this.getVideoData=()=>({title:'Prueba',author:'x'});this.seekTo=t=>{this.t=t};this.playVideo=()=>{this.st=1};this.pauseVideo=()=>{this.st=2};}};setTimeout(()=>window.onYouTubeIframeAPIReady(),10);`;
+const cfg=fs.readFileSync('require('path').join(__dirname,'../../config.js')','utf8').replace("supabaseUrl: ''","supabaseUrl: 'http://localhost:8001'").replace("supabaseKey: ''","supabaseKey: 'sb_publishable_prueba'");
+(async()=>{const b=await chromium.launch();const errs=[];
+ const ctx=async()=>{const c=await b.newContext({viewport:{width:1280,height:900}});await c.route(/iframe_api/,r=>r.fulfill({contentType:'text/javascript',body:YT}));await c.route(/config\.js/,r=>r.fulfill({contentType:'text/javascript',body:cfg}));
+   await c.route(/lrclib|fonts\.g/,r=>r.abort());const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));await p.goto('http://localhost:8000/index.html');return p;};
+ const open=async p=>{await p.fill('#lq','https://youtu.be/abcdefghijk');await p.press('#lq','Enter');await p.waitForTimeout(1500);};
+ const A=await ctx();await open(A);
+ console.log('A comparte visible:',await A.isVisible('#lshareBox'));
+ await A.evaluate(()=>{const a=__acv(),C=['C','G','Am','F'];a.song.segs=[];for(let i=0;i<40;i++)a.song.segs.push({s:i*2,e:i*2+2,r:[0,7,9,5][i%4],q:i%4==2?1:0,src:'beat'});a.song.segs[3]={s:6,e:8,r:2,q:1,src:'user'};a.song.bpm=120;a.song.beats=a.song.segs.map(g=>g.s);a.song.dirty=true;a.save();});
+ await A.waitForTimeout(5000);
+ console.log('A mensaje:',await A.textContent('#lsaved'));
+ const B=await ctx();await open(B);await B.waitForTimeout(1500);
+ const rB=await B.evaluate(()=>({n:__acv().song.segs.length,user:__acv().song.segs.filter(g=>g.src==='user').length,cells:document.querySelectorAll('#llane .cell').length}));
+ console.log('B:',JSON.stringify(rB),'|',await B.textContent('#lsaved'));
+ await B.locator('#lstage').screenshot({path:'/tmp/w/b.png'});
+ console.log('errores:',errs);await b.close();})();
