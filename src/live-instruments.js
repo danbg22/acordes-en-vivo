@@ -1,12 +1,13 @@
-function liveInstrumentDetector(button,status){
+function liveInstrumentDetector(button,status,onLabels){
   let worker=null,enabled=false,ready=false,busy=false,serial=0,timeout=0,chunks=[],length=0;
-  let settings=new Map(),lastLabel='';
+  const settings=new Map();
+  let lastLabel='',sampleTime=null;
   function announce(text){
     if(lastLabel===text)return;
     lastLabel=text;status.textContent=text;
   }
   function reset(){
-    serial++;busy=false;chunks=[];length=0;settings.clear();
+    serial++;busy=false;chunks=[];length=0;sampleTime=null;settings.clear();
     if(enabled&&ready)announce('Escuchando instrumentos y voces…');
   }
   function stop(message=''){
@@ -36,12 +37,13 @@ function liveInstrumentDetector(button,status){
       }
       const labels=Array.from(settings).filter(([,c])=>c.value>=c.min*0.8)
         .sort((a,b)=>b[1].value-a[1].value).slice(0,6).map(([label])=>label);
+      if(labels.length&&sampleTime!=null)onLabels?.(labels,sampleTime);
       announce(labels.length?'Posibles fuentes: '+labels.join(' · '):'Sin instrumentos o voces identificables en este instante.');
     };
     worker.postMessage({init:true});
   }
   button.addEventListener('click',toggle);
-  return {reset,stop,feed(x,sampleRate){
+  return {reset,stop,feed(x,sampleRate,at){
     if(!enabled||!ready)return;
     chunks.push(x);length+=x.length;
     const size=Math.round(sampleRate*1.35);
@@ -55,7 +57,7 @@ function liveInstrumentDetector(button,status){
       frame.set(part,written);written+=part.length;
     }
     // Flujo de ventanas contiguas. Nunca queda una cola de inferencias atrasadas.
-    chunks=[];length=0;busy=true;
+    chunks=[];length=0;busy=true;sampleTime=at;
     worker.postMessage({id:++serial,samples:frame,sampleRate},[frame.buffer]);
   }};
 }

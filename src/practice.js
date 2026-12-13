@@ -24,6 +24,10 @@ function readStoredSong(id,title=''){
   if(Array.isArray(saved.feat))clean.feat=saved.feat.filter(f=>f&&Number.isFinite(f.s)&&Number.isFinite(f.e)&&f.e>f.s&&
     Array.isArray(f.c)&&f.c.length===12&&f.c.every(Number.isFinite)&&Array.isArray(f.b)&&f.b.length===12&&f.b.every(Number.isFinite));
   if(Array.isArray(saved.lyrics))clean.lyrics=normalizeLyrics(saved.lyrics);
+  if(Array.isArray(saved.instrumentMarks))clean.instrumentMarks=saved.instrumentMarks
+    .filter(g=>g&&Number.isFinite(g.t)&&g.t>=0&&Array.isArray(g.labels))
+    .map(g=>({t:g.t,labels:g.labels.filter(s=>typeof s==='string').slice(0,10)}))
+    .sort((a,b)=>a.t-b.t);
   if(saved.meter&&[3,4,6].includes(saved.meter))clean.meter=saved.meter;
   if(saved.manual&&typeof saved.manual==='object'){
     const {bpm,origin,key,meter}=saved.manual,m={};
