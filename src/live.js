@@ -27,7 +27,7 @@ function loadVideo(id,title){
   if(!ytReady){pendingVid={id,title};loadYT();return;}
   if(player)player.loadVideoById(id);
   else player=new YT.Player('lplayer',{videoId:id,playerVars:{playsinline:1,rel:0,modestbranding:1},events:{onReady:()=>{}}});
-  vKey='';gKey='';
+  vKey='';gKey='';document.dispatchEvent(new CustomEvent('acv-video',{detail:{id,title:song.title}}));
 }
 async function search(q){
   q=q.trim();if(!q)return;const id=parseId(q);if(id)return loadVideo(id,'');
@@ -279,4 +279,9 @@ function tap(){const msg=$('#ltapMsg'),B=song.beats||[];
 $('#ltap').addEventListener('click',tap);
 document.addEventListener('keydown',e=>{if(e.code!=='KeyT'||$('#lmode').hidden||!vid||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();tap();});
 window.__acv=()=>({t:dtime(),v:vtime(),gP,song,tap}); // para pruebas automáticas
+// Puente para la letra (src/lyrics.js): reloj del video, acordes visibles y datos del video
+window.ACV={dtime,vtime,playing:vplaying,segs:()=>viewSegs(),segsKey:()=>vKey,vid:()=>vid,title:()=>{if(song.title||vtitle)return song.title||vtitle;try{return player&&player.getVideoData?player.getVideoData().title||'':'';}catch(e){return '';}},
+  author:()=>{try{return player&&player.getVideoData?player.getVideoData().author||'':'';}catch(e){return '';}},
+  dur:()=>{try{return player&&player.getDuration?player.getDuration()||0:0;}catch(e){return 0;}},
+  seek:t=>{if(player&&vid&&vid!=='demo')player.seekTo(Math.max(0,t),true);}};
 }

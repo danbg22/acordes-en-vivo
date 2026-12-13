@@ -5,6 +5,7 @@ App web para tocar cualquier canción. Detecta la tonalidad y los acordes y te m
 ## Qué hace
 
 - **Modo YouTube**: busca una canción (o pega un enlace) y se reproduce con el reproductor oficial de YouTube. Mientras suena, la app la *escucha* capturando el audio de la pestaña (Chrome/Edge de computadora) o por el micrófono, y saca los acordes en vivo. Los acordes se guardan en tu navegador: la próxima vez que pongas ese video verás también el acorde que viene.
+- **Letra con acordes** (botón "Letra" o tecla L): busca la letra sincronizada en [LRCLIB](https://lrclib.net) (base comunitaria y gratuita de archivos .lrc) a partir del título del video, o la pegas tú. Los acordes que la app detecta se colocan encima de la palabra donde cambian, como en un cancionero, y la letra avanza sola con la canción. Si la letra no trae tiempos, se marcan tocando Enter al empezar cada línea. *Ojo:* LRCLIB no es una fuente licenciada; antes de cobrar por la app habría que usar un proveedor con licencia de las editoriales (p. ej. Musixmatch).
 - **Modo archivo**: carga un MP3/WAV y se analiza completo: tonalidad, tempo, pulso, acordes, recursos musicales (cadencias, ii–V–I, progresiones pop, acordes prestados…) y rearmonizaciones (simplificada, con séptimas, dominantes secundarias, sustitución tritonal, relativos).
 - Diagramas con digitación para guitarra (con sugerencia de cejilla), piano (dos manos), bajo y ukelele. Notas en C D E o Do Re Mi. Metrónomo y transposición.
 
