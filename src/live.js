@@ -728,16 +728,26 @@ modeButtons.forEach(b=>{
     setMode(next.dataset.m);next.focus();
   };
 });
+$('#openMixMode').onclick=()=>{
+  const lines=lyricLines();
+  setMode('file');
+  document.dispatchEvent(new CustomEvent('offer-file-lyrics',{detail:lines}));
+  $('#fDirect').open=true;$('#fLink').focus();
+};
 document.addEventListener('library-youtube',e=>{setMode('yt');loadVideo(e.detail,'');});
 document.addEventListener('library-file',()=>setMode('file'));
 window.addEventListener('resize',()=>{gKey='';});
 window.addEventListener('pagehide',flushSongs);setInterval(flushSongs,10000);
 document.dispatchEvent(new Event('prefs'));listenUI();setSync(0);requestAnimationFrame(frame);
 window.__acv=()=>({t:dtime(),v:vtime(),gP,song,tap});
+function readVideoData(){
+  const data=player?.getVideoData?.();
+  return data?.video_id===vid?data:null;
+}
 window.ACV={
   dtime,vtime,playing:vplaying,segs:viewSegs,segsKey:()=>vKey,vid:()=>vid,
-  title:()=>song?.title||player?.getVideoData?.().title||'',
-  author:()=>player?.getVideoData?.().author||'',
+  title:()=>song?.title||readVideoData()?.title||'',
+  author:()=>readVideoData()?.author||'',
   dur:()=>isDemo()?(capture?.demo?.duration||41):(player?.getDuration?.()||0),
   seek:seekVideo,beats:()=>song?.beats||[],memory:()=>memory
 };

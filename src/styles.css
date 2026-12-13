@@ -199,3 +199,6 @@ body.hasbar{padding-bottom:84px}
 
 .lyricWord{display:inline-flex;flex-direction:column;white-space:pre-wrap}
 .lyricWord b{font-size:.8em;white-space:pre}
+
+#fvisual video{display:block;width:min(100%,420px);max-height:28vh;background:#000;margin-inline:auto}
+#lyricFile{margin-top:14px}

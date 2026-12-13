@@ -4,7 +4,7 @@
 <meta name="description" content="Detecta tonalidad y acordes de canciones en tiempo real, con diagramas para guitarra, piano, bajo y ukelele.">
 <link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#15171c">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="src/styles.css?v=20261213b">
+<link rel="stylesheet" href="src/styles.css?v=20261213c">
 </head><body>
 <header class="hdr">
  <div class="brand"><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo"/></svg><b>Acordes en vivo</b></div>
@@ -45,8 +45,10 @@
   <div class="card"><h3>Escucha</h3><p id="lmsg" class="sm" role="status"></p><p id="lplayerMsg" class="sm" role="status"></p><button id="lretry" class="btn" hidden>Reintentar video</button><p class="sm" id="lsaved"></p>
    <div class="row"><button id="ltab" class="btn lsrc">Escuchar esta pestaña</button><button id="lmic" class="btn lsrc">Usar micrófono</button><button id="lstop" class="btn" hidden>Dejar de escuchar</button></div>
    <p class="sm">Pestaña: Chrome o Edge de computadora; elige "Esta pestaña" y activa "Compartir audio". Micrófono: en el celular, con el sonido por los parlantes. El audio sólo se analiza en memoria; nunca se guarda.</p>
-   <button id="ldetect" class="btn" type="button" aria-pressed="false" disabled>Reconocer instrumentos y voces</button>
+   <button id="ldetect" class="btn" type="button" aria-pressed="false" disabled>Detectar instrumentos en vivo</button>
    <p class="sm">Detecta posibles fuentes en el audio que ya estás escuchando.</p><p id="ldetectResult" class="sm" role="status"></p>
+   <button id="openMixMode" class="btn" type="button">Abrir mezcla de ensayo</button>
+   <p class="sm">La mezcla por pistas está disponible con archivos y enlaces directos de audio o video.</p>
    </div>
   <div class="card"><h3>Afinar</h3>
    <p class="sm">¿El cambio de acorde llega tarde o temprano? Ajusta la sincronía (también en la barra de abajo).</p>
@@ -81,14 +83,22 @@
 <div id="fmode" role="tabpanel" aria-labelledby="mode-file" hidden>
 <section class="band"><div class="load" style="justify-content:flex-start"><button type="button" class="btn primary" id="chooseFile"><svg viewBox="0 0 24 24"><path d="M11 4h2v9l3-3 1.4 1.4L12 16.8 6.6 11.4 8 10l3 3zM5 18h14v2H5z"/></svg>Cargar canción</button><input type="file" id="file" accept="audio/*,video/*" hidden>
   <button id="demo" class="btn">Probar la demo</button><p class="hint" style="text-align:left">MP3, WAV, M4A… El audio se analiza en tu dispositivo, no se sube a ningún sitio. También puedes arrastrarlo aquí.</p></div>
+ <details id="fDirect"><summary>Abrir enlace directo de audio o video</summary>
+  <form id="fLinkForm" class="lsearch"><input id="fLink" type="url" required placeholder="https://…/grabación.mp3" aria-label="Enlace directo a la grabación"><button class="btn">Abrir enlace</button></form>
+  <p class="sm">Funciona con grabaciones cuyo servidor permite que el navegador lea el audio.</p>
+ </details>
+ <div id="fileLyricReference" class="row" hidden>
+  <label><input id="useReferenceLyrics" type="checkbox"> Reusar letra sincronizada de la vista anterior</label>
+  <span class="sm">Úsala si abriste la misma versión de la canción.</span>
+ </div>
  <div id="prog" role="status" hidden><div class="pbar"><i></i></div><span>Preparando…</span></div>
 </section>
 <main id="app" hidden>
  <section class="stage band">
   <div><div class="lbl">Ahora suena</div><div id="song"></div><div id="cur" class="chord">C</div><div id="curInfo" class="info"></div>
    <div class="beats" id="beats" aria-label="Pulso dentro del compás"><i></i><i></i><i></i><i></i></div>
-   <div class="next"><span>Siguiente</span><b id="nxt">—</b><em id="nxtIn"></em><div class="nbar"><i id="nbar"></i></div></div></div>
-  <div class="diag"><div class="tabs" id="tabs"><button class="tab" data-i="guitar">Guitarra</button><button class="tab" data-i="piano">Piano</button><button class="tab" data-i="bass">Bajo</button><button class="tab" data-i="uke">Ukelele</button></div>
+   <div class="next"><span>Siguiente</span><b id="nxt">—</b><em id="nxtIn"></em><div class="nbar"><i id="nbar"></i></div></div><div id="lyricFile" class="info" hidden></div></div>
+  <div class="diag"><div id="fvisual" aria-label="Video de la grabación" hidden></div><div class="tabs" id="tabs"><button class="tab" data-i="guitar">Guitarra</button><button class="tab" data-i="piano">Piano</button><button class="tab" data-i="bass">Bajo</button><button class="tab" data-i="uke">Ukelele</button></div>
    <div class="dgrow"><div id="dg" class="dg" title="Toca el diagrama para escuchar el acorde"></div><div class="dgN">Siguiente<div id="dgN"></div></div></div>
    <div id="dgNote" class="note"></div><button id="hearChord" class="btn" type="button">Escuchar acorde</button></div>
  </section>
@@ -100,8 +110,18 @@
   <label class="ctl">Notas <select id="nameSel"><option value="en">C D E</option><option value="sp">Do Re Mi</option></select></label>
   <span class="ctl tip"><span id="capoTip"></span><button id="capoSug" class="linkb">Aplicar</button></span>
  </section>
+ <section class="band" id="fileMix" aria-label="Mezcla de ensayo">
+  <button class="btn" type="button" data-mix-toggle aria-pressed="false">Mezcla de ensayo</button>
+  <div class="row" data-mix-options hidden>
+   <label><input type="checkbox" data-mix-track="vocals" checked> Voz</label>
+   <label><input type="checkbox" data-mix-track="drums" checked> Percusión</label>
+   <label><input type="checkbox" data-mix-track="bass"> Bajo</label>
+   <label><input type="checkbox" data-mix-track="other"> Otros instrumentos</label>
+   <button type="button" class="btn" data-mix-voice-drums>Solo voz y percusión</button>
+  </div>
+  <p class="sm" data-mix-status role="status"></p>
+ </section>
  <div class="lanew" id="laneWrap"><div class="lane" id="lane"></div></div>
- <div id="lyricFile" class="band info" hidden></div>
  <section id="filePractice" class="band"></section>
  <section class="band"><details><summary>Corregir cifrado de Archivo</summary>
   <p class="sm">Elige un tramo de la cinta. Los tiempos se indican en segundos de la grabación.</p>
@@ -170,15 +190,16 @@
    <button class="btn" data-act="text">Cifrado TXT</button><button class="btn" data-act="json">Respaldo JSON</button><button class="btn" data-act="midi">Cifrado MIDI</button></div>
  </details>
 </template>
-<script src="config.js"></script>
-<script src="src/core.js"></script>
-<script src="src/ear.js"></script>
-<script src="src/instruments.js"></script>
-<script src="src/practice.js"></script>
-<script src="src/arrangement.js"></script>
-<script src="src/live-instruments.js"></script>
-<script src="src/file-mode.js"></script>
-<script src="src/live.js"></script>
-<script src="src/lyrics.js"></script>
+<script src="config.js?v=20261213c"></script>
+<script src="src/core.js?v=20261213c"></script>
+<script src="src/ear.js?v=20261213c"></script>
+<script src="src/instruments.js?v=20261213c"></script>
+<script src="src/practice.js?v=20261213c"></script>
+<script src="src/arrangement.js?v=20261213c"></script>
+<script src="src/live-instruments.js?v=20261213c"></script>
+<script src="src/practice-mix.js?v=20261213c"></script>
+<script src="src/file-mode.js?v=20261213c"></script>
+<script src="src/live.js?v=20261213c"></script>
+<script src="src/lyrics.js?v=20261213c"></script>
 <script>renderLevels();</script>
 </body></html>

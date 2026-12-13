@@ -173,7 +173,7 @@ function lyrTick(){
 function setMark(on){marking=on;$('#lyMarkBar').hidden=!on;$('#lyMark').setAttribute('aria-pressed',on);$('#lyMark').textContent=on?'Terminar de marcar':'Marcar a mano';rKey='';updMark();}
 function updMark(){if(!marking||!L)return;const i=L.lines.findIndex(l=>l.t==null);
   $('#lyMarkInfo').textContent=i<0?'¡Listo! Todas las líneas tienen tiempo.':`Línea ${i+1} de ${L.lines.length}: «${L.lines[i].text}»`;if(i<0)setTimeout(()=>{if(marking)setMark(false);},1200);}
-function stamp(){if(!L)return;const i=L.lines.findIndex(l=>l.t==null);if(i<0)return;
+function markNextLine(){if(!L)return;const i=L.lines.findIndex(l=>l.t==null);if(i<0)return;
   const t=Math.max(0,ACV.dtime()-(L.off||0)-0.15);if(i>0&&L.lines[i-1].t!=null&&t<L.lines[i-1].t)return; // 0,15 s: lo que tardamos en reaccionar
   L.lines[i].t=+t.toFixed(2);L.lines[i].a=1;L.synced=L.lines.every(l=>l.t!=null);save();rKey='';updMark();}
 function unstamp(){if(!L)return;let i=L.lines.findIndex(l=>l.t==null);i=i<0?L.lines.length-1:i-1;if(i<0)return;L.lines[i].t=null;L.synced=false;save();rKey='';updMark();}
@@ -210,7 +210,7 @@ $('#lySave').addEventListener('click',()=>{const txt=$('#lyTxt').value;$('#lyEd'
   L={lines,synced:lines.every(l=>l.t!=null),src:'user',meta:{},off:L?L.off||0:0};setState('ok','');save();render(true);
   if(!L.synced)$('#lyMsg').textContent='La repartí sola por la canción. Si una línea va desfasada, tócala cuando la cantan.';});
 $('#lyMark').addEventListener('click',()=>setMark(!marking));
-$('#lyTap').addEventListener('click',stamp);$('#lyUndo').addEventListener('click',unstamp);
+$('#lyTap').addEventListener('click',markNextLine);$('#lyUndo').addEventListener('click',unstamp);
 $('#lyRestart').addEventListener('click',()=>{if(!L)return;L.lines.forEach(l=>l.t=null);L.synced=false;save();setMark(true);});
 const setOff=d=>{if(!L)return;L.off=Math.round(Math.max(-30,Math.min(30,(L.off||0)+d))*20)/20;save();rKey='';};
 $('#lyOffM').addEventListener('click',()=>setOff(-0.25));$('#lyOffP').addEventListener('click',()=>setOff(0.25));
@@ -221,7 +221,7 @@ box.addEventListener('click',e=>{const b=e.target.closest('[data-act="paste"]');
   if(!isNaN(t)){ACV.seek(t-(st.sync||0)-0.4);userScrollAt=0;curRow=-1;}});
 $('#lyClear').addEventListener('click',()=>{if(!L)return;L.lines.forEach(l=>{if(l.a){l.t=null;delete l.a;}});L.synced=L.lines.every(l=>l.t!=null);save();rKey='';$('#lyMsg').textContent='Ajustes quitados: tiempos estimados otra vez.';});
 document.addEventListener('keydown',e=>{if($('#lmode').hidden||editableTarget(e))return;
-  if(marking&&(e.code==='Enter'||e.code==='ArrowDown'||e.code==='NumpadEnter')){e.preventDefault();stamp();}
+  if(marking&&(e.code==='Enter'||e.code==='ArrowDown'||e.code==='NumpadEnter')){e.preventDefault();markNextLine();}
   else if(marking&&e.code==='Backspace'){e.preventDefault();unstamp();}
   else if(e.code==='KeyL'&&!e.ctrlKey&&!e.metaKey&&ACV.vid()){e.preventDefault();setView(lview==='lyrics'?'chords':'lyrics');}});
 document.addEventListener('prefs',()=>{rKey='';});
