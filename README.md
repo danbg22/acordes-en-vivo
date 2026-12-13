@@ -90,23 +90,34 @@ Pruebas automatizadas: `node --test tests/*.test.js`.
 
 ## Mezcla de ensayo
 
-En **Archivo**, abre una grabación local o pega un enlace directo a la
-grabación. El servidor del enlace debe permitir su lectura mediante CORS.
+En **Archivo**, abre una grabación propia o autorizada, o pega su enlace
+directo. El servidor del enlace debe permitir su lectura mediante CORS.
 Activa **Mezcla de ensayo** para escuchar **Voz y Percusión**. Puedes activar
 también Bajo y Otros instrumentos. Guitarras y teclados suelen quedar en
 «Otros instrumentos». El acorde y la letra sincronizada siguen el tiempo
 de la misma grabación, y los videos directos siguen visibles en el escenario.
-Si abriste Archivo desde **Abrir mezcla de ensayo**, puedes reusar la letra
-sincronizada de YouTube cuando ambas grabaciones sean de la misma versión.
+Si llegas desde **Abrir mezcla de ensayo** en YouTube, puedes reusar la letra
+sincronizada y marcar **Vincular mi grabación al video anterior** al cargar
+la misma versión. Tras guardarla, **Abrir grabación vinculada** abre tu grabación
+local y recupera la mezcla. Si publicaste el video, puedes obtener tu propia
+copia con [YouTube Studio](https://support.google.com/youtube/answer/56100)
+o [Google Takeout](https://takeout.google.com/).
 
 La separación se hace con SCNet en un Web Worker, en tramos que se preparan
 según avanzas. La primera activación carga el modelo y el motor, y la
 reproducción puede esperar al llegar a un tramo sin procesar. La mezcla
-se reproduce a velocidad normal y se descarta al desactivarla o cambiar de
-grabación. El audio se procesa en el navegador.
+se reproduce a velocidad normal. El audio se procesa en el navegador.
 
-En **YouTube**, **Detectar instrumentos en vivo** identifica posibles fuentes
-y **Letra** muestra el cancionero sincronizado. La separación y el control
+Pulsa **Guardar las cuatro pistas** para preparar la grabación completa, aunque
+esté en pausa. Se conservan los tramos que ya se guardaron en este navegador
+si interrumpes el trabajo. También se guardan los instrumentos probables por
+tramo. Cuando termina, puedes reabrir la mezcla o descargar un WAV estéreo de
+voz, percusión, bajo u otros instrumentos, cada uno por separado. Estas cuatro
+pistas ocupan aproximadamente 40 MiB por minuto. **Borrar pistas guardadas**
+elimina las pistas y sus etiquetas, y conserva la grabación de la biblioteca.
+
+En **YouTube**, **Detectar instrumentos en vivo** guarda las etiquetas
+aproximadas por tramo y **Letra** muestra el cancionero sincronizado. La separación y el control
 de pistas se ofrecen en el reproductor de archivos y enlaces directos.
 La [política de la API de YouTube](https://developers.google.com/youtube/terms/developer-policies)
 restringe la separación de los componentes de su contenido incrustado.

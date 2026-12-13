@@ -4,7 +4,7 @@
 <meta name="description" content="Detecta tonalidad y acordes de canciones en tiempo real, con diagramas para guitarra, piano, bajo y ukelele.">
 <link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#15171c">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="src/styles.css?v=20261213c">
+<link rel="stylesheet" href="src/styles.css?v=20261213d">
 </head><body>
 <header class="hdr">
  <div class="brand"><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo"/></svg><b>Acordes en vivo</b></div>
@@ -47,8 +47,9 @@
    <p class="sm">Pestaña: Chrome o Edge de computadora; elige "Esta pestaña" y activa "Compartir audio". Micrófono: en el celular, con el sonido por los parlantes. El audio sólo se analiza en memoria; nunca se guarda.</p>
    <button id="ldetect" class="btn" type="button" aria-pressed="false" disabled>Detectar instrumentos en vivo</button>
    <p class="sm">Detecta posibles fuentes en el audio que ya estás escuchando.</p><p id="ldetectResult" class="sm" role="status"></p>
+   <details id="lInstrumentHistory" hidden><summary>Instrumentos detectados por tramo</summary><ol id="lInstrumentHistoryList"></ol></details>
    <button id="openMixMode" class="btn" type="button">Abrir mezcla de ensayo</button>
-   <p class="sm">La mezcla por pistas está disponible con archivos y enlaces directos de audio o video.</p>
+   <p class="sm">Usa una grabación propia o autorizada para guardar pistas de ensayo. Si subiste el video, puedes obtener tu copia en <a href="https://support.google.com/youtube/answer/56100" target="_blank" rel="noopener">YouTube Studio</a>.</p>
    </div>
   <div class="card"><h3>Afinar</h3>
    <p class="sm">¿El cambio de acorde llega tarde o temprano? Ajusta la sincronía (también en la barra de abajo).</p>
@@ -88,7 +89,8 @@
   <p class="sm">Funciona con grabaciones cuyo servidor permite que el navegador lea el audio.</p>
  </details>
  <div id="fileLyricReference" class="row" hidden>
-  <label><input id="useReferenceLyrics" type="checkbox"> Reusar letra sincronizada de la vista anterior</label>
+  <label id="fileReferenceLyrics"><input id="useReferenceLyrics" type="checkbox"> Reusar letra sincronizada de la vista anterior</label>
+  <label id="fileReferenceAudio"><input id="linkAuthorizedAudio" type="checkbox"> Vincular mi grabación al video anterior</label>
   <span class="sm">Úsala si abriste la misma versión de la canción.</span>
  </div>
  <div id="prog" role="status" hidden><div class="pbar"><i></i></div><span>Preparando…</span></div>
@@ -118,8 +120,17 @@
    <label><input type="checkbox" data-mix-track="bass"> Bajo</label>
    <label><input type="checkbox" data-mix-track="other"> Otros instrumentos</label>
    <button type="button" class="btn" data-mix-voice-drums>Solo voz y percusión</button>
+   <button type="button" class="btn" data-mix-save disabled>Guardar las cuatro pistas</button>
+   <label>Exportar pista <select data-mix-export-track disabled>
+    <option value="vocals">Voz</option><option value="drums">Percusión</option>
+    <option value="bass">Bajo</option><option value="other">Otros instrumentos</option>
+   </select></label>
+   <button type="button" class="btn" data-mix-export disabled>Descargar WAV</button>
+   <button type="button" class="btn" data-mix-forget disabled>Borrar pistas guardadas</button>
   </div>
   <p class="sm" data-mix-status role="status"></p>
+  <p class="sm" data-mix-storage-status role="status"></p>
+  <p class="sm" data-mix-instruments></p>
  </section>
  <div class="lanew" id="laneWrap"><div class="lane" id="lane"></div></div>
  <section id="filePractice" class="band"></section>
@@ -190,16 +201,17 @@
    <button class="btn" data-act="text">Cifrado TXT</button><button class="btn" data-act="json">Respaldo JSON</button><button class="btn" data-act="midi">Cifrado MIDI</button></div>
  </details>
 </template>
-<script src="config.js?v=20261213c"></script>
-<script src="src/core.js?v=20261213c"></script>
-<script src="src/ear.js?v=20261213c"></script>
-<script src="src/instruments.js?v=20261213c"></script>
-<script src="src/practice.js?v=20261213c"></script>
-<script src="src/arrangement.js?v=20261213c"></script>
-<script src="src/live-instruments.js?v=20261213c"></script>
-<script src="src/practice-mix.js?v=20261213c"></script>
-<script src="src/file-mode.js?v=20261213c"></script>
-<script src="src/live.js?v=20261213c"></script>
-<script src="src/lyrics.js?v=20261213c"></script>
+<script src="config.js?v=20261213d"></script>
+<script src="src/core.js?v=20261213d"></script>
+<script src="src/ear.js?v=20261213d"></script>
+<script src="src/instruments.js?v=20261213d"></script>
+<script src="src/practice.js?v=20261213d"></script>
+<script src="src/arrangement.js?v=20261213d"></script>
+<script src="src/live-instruments.js?v=20261213d"></script>
+<script src="src/mix-storage.js?v=20261213d"></script>
+<script src="src/practice-mix.js?v=20261213d"></script>
+<script src="src/file-mode.js?v=20261213d"></script>
+<script src="src/live.js?v=20261213d"></script>
+<script src="src/lyrics.js?v=20261213d"></script>
 <script>renderLevels();</script>
 </body></html>
