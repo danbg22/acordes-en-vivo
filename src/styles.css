@@ -193,3 +193,5 @@ body.hasbar{padding-bottom:84px}
  .lyr{height:max(260px,calc(100dvh - 56.25vw - 175px))}.lyrmode .lv{padding-top:10px}.lyrmode .lv .sm{display:none}
  .blyr span{display:none}.blyr{width:44px;padding:0;justify-content:center;gap:0;position:relative}.blyr .dotS{position:absolute;top:6px;right:6px}
  #bfwd{display:none}}
+.lr.est .tx{font-style:normal}.lr.anc::after{content:"";position:absolute;left:3px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--blue)}.lr.on.anc::after{display:none}
+.lr.inst .chs{flex-wrap:wrap;white-space:normal;row-gap:.2em}.lr.inst .ch{white-space:nowrap}

@@ -4,7 +4,7 @@
 <meta name="description" content="Detecta tonalidad y acordes de canciones en tiempo real, con diagramas para guitarra, piano, bajo y ukelele.">
 <link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#15171c">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="src/styles.css">
+<link rel="stylesheet" href="src/styles.css?v=20261213b">
 </head><body>
 <header class="hdr">
  <div class="brand"><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo"/></svg><b>Acordes en vivo</b></div>
@@ -30,7 +30,7 @@
   </div>
   <div class="lyr" id="lyr" hidden>
    <div class="lyh"><div class="lyhr"><p id="lySrc" class="sm lysrc"></p><button id="lyOpt" class="btn sb lyopt" aria-expanded="false">Opciones</button></div>
-    <div class="lyctl"><button id="lyFind" class="btn sb">Buscar letra</button><button id="lyPaste" class="btn sb">Pegar o editar</button><button id="lyMark" class="btn sb" aria-pressed="false" hidden>Marcar tiempos</button>
+    <div class="lyctl"><button id="lyFind" class="btn sb">Buscar letra</button><button id="lyPaste" class="btn sb">Pegar o editar</button><button id="lyMark" class="btn sb" aria-pressed="false" hidden title="Opcional: marca tú cada línea con Enter">Marcar a mano</button><button id="lyClear" class="btn sb" hidden>Quitar ajustes</button>
      <span class="ctl" id="lyOffBox" hidden title="Si la letra va adelantada o atrasada respecto a la canción">Letra <button id="lyOffM" aria-label="Letra antes">−</button><b id="lyOffV">0,0 s</b><button id="lyOffP" aria-label="Letra después">+</button></span>
      <select id="lyAlt" hidden aria-label="Otras versiones de la letra"></select></div>
     <p id="lyMsg" class="sm"></p></div>
@@ -108,12 +108,12 @@
   <p class="sm">Es un prototipo: funciona muy bien con canciones de armonía clara (pop, rock, baladas) y se equivoca más con mezclas muy cargadas, distorsión o jazz complejo.</p></details></section>
 </main>
 </div>
-<script src="config.js"></script>
-<script src="src/core.js"></script>
-<script src="src/ear.js"></script>
-<script src="src/instruments.js"></script>
-<script src="src/file-mode.js"></script>
-<script src="src/live.js"></script>
-<script src="src/lyrics.js"></script>
+<script src="config.js?v=20261213b"></script>
+<script src="src/core.js?v=20261213b"></script>
+<script src="src/ear.js?v=20261213b"></script>
+<script src="src/instruments.js?v=20261213b"></script>
+<script src="src/file-mode.js?v=20261213b"></script>
+<script src="src/live.js?v=20261213b"></script>
+<script src="src/lyrics.js?v=20261213b"></script>
 <script>renderLevels();</script>
 </body></html>
