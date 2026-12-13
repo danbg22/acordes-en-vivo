@@ -4,18 +4,18 @@
 <meta name="description" content="Detecta tonalidad y acordes de canciones en tiempo real, con diagramas para guitarra, piano, bajo y ukelele.">
 <link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#15171c">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="src/styles.css?v=20261213c">
+<link rel="stylesheet" href="src/styles.css?v=20261213d">
 </head><body>
 <header class="hdr">
  <div class="brand"><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo"/></svg><b>Acordes en vivo</b></div>
  <form id="lsearch" class="lsearch"><input id="lq" type="search" placeholder="Busca una canción o pega un enlace de YouTube" aria-label="Buscar en YouTube"><button class="btn primary">Buscar</button></form>
- <div class="hopts"><div class="mswitch" role="tablist"><button data-m="yt" aria-selected="true">YouTube</button><button data-m="file" aria-selected="false">Archivo</button></div>
+ <div class="hopts"><div class="mswitch" role="tablist" aria-label="Modo"><button id="mode-yt" role="tab" aria-controls="lmode" data-m="yt" aria-selected="true">YouTube</button><button id="mode-file" role="tab" aria-controls="fmode" data-m="file" aria-selected="false" tabindex="-1">Archivo</button></div>
   <div class="lvlbox" role="group" aria-label="Nivel"><button class="lvl" data-l="basico">Básico</button><button class="lvl" data-l="intermedio">Intermedio</button><button class="lvl" data-l="completo">Completo</button></div></div>
  <p id="lvlD" class="sm lvld"></p>
 </header>
 <svg width="0" height="0" style="position:absolute"><symbol id="logo" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#15171c"/><g stroke="#6b7180" stroke-width="14"><line x1="150" y1="130" x2="150" y2="400"/><line x1="230" y1="130" x2="230" y2="400"/><line x1="310" y1="130" x2="310" y2="400"/><line x1="390" y1="130" x2="390" y2="400"/></g><rect x="130" y="118" width="280" height="22" fill="#f4f3ee"/><circle cx="230" cy="235" r="34" fill="#ff5a36"/><circle cx="310" cy="305" r="34" fill="#f4f3ee"/></symbol></svg>
 
-<div id="lmode">
+<div id="lmode" role="tabpanel" aria-labelledby="mode-yt">
  <div id="lres" class="lres band"></div>
  <section class="band empty" id="lempty"><h2>Toca cualquier canción con su cifrado en vivo</h2>
   <ol><li>Busca una canción arriba o pega el enlace de YouTube.</li><li>Pulsa <b>Escuchar</b> en la barra de abajo y reproduce el video: la app saca los acordes mientras suena.</li><li>La segunda vez que pongas ese video ya conoce la canción y te avisa del acorde que viene.</li></ol>
@@ -42,22 +42,33 @@
  </section>
  <div class="gridw" id="llaneWrap"><div class="cgrid" id="llane"></div><div class="gph"></div></div>
  <section class="band tools" id="ltools" hidden>
-  <div class="card"><h3>Escucha</h3><p id="lmsg" class="sm"></p><p class="sm" id="lsaved"></p>
+  <div class="card"><h3>Escucha</h3><p id="lmsg" class="sm" role="status"></p><p id="lplayerMsg" class="sm" role="status"></p><button id="lretry" class="btn" hidden>Reintentar video</button><p class="sm" id="lsaved"></p>
    <div class="row"><button id="ltab" class="btn lsrc">Escuchar esta pestaña</button><button id="lmic" class="btn lsrc">Usar micrófono</button><button id="lstop" class="btn" hidden>Dejar de escuchar</button></div>
    <div class="row ctl"><label class="ctl">Ahorro de batería <select id="lsaver"><option value="auto">Automático</option><option value="on">Activado</option><option value="off">Desactivado</option></select></label></div>
    <p class="sm" id="lsaverMsg"></p>
    <label class="ctl" id="lshareBox" hidden><input type="checkbox" id="lshare" checked> Compartir mis acordes con otros (anónimo; sólo acordes y tiempos, nunca audio)</label>
-   <p class="sm">Pestaña: Chrome o Edge de computadora; elige "Esta pestaña" y activa "Compartir audio". Micrófono: en el celular, con el sonido por los parlantes. El audio sólo se analiza en memoria; nunca se guarda.</p></div>
+   <p class="sm">Pestaña: Chrome o Edge de computadora; elige "Esta pestaña" y activa "Compartir audio". Micrófono: en el celular, con el sonido por los parlantes. El audio sólo se analiza en memoria; nunca se guarda.</p>
+   <button id="ldetect" class="btn" type="button" aria-pressed="false" disabled>Detectar instrumentos en vivo</button>
+   <p class="sm">Detecta posibles fuentes en el audio que ya estás escuchando.</p><p id="ldetectResult" class="sm" role="status"></p>
+   <button id="openMixMode" class="btn" type="button">Abrir mezcla de ensayo</button>
+   <p class="sm">La mezcla por pistas está disponible con archivos y enlaces directos de audio o video.</p>
+   </div>
   <div class="card"><h3>Afinar</h3>
    <p class="sm">¿El cambio de acorde llega tarde o temprano? Ajusta la sincronía (también en la barra de abajo).</p>
    <div class="row ctl">Sincronía <button id="lsyncm" aria-label="Antes">−</button><b id="lsyncv">0,0 s</b><button id="lsyncp" aria-label="Después">+</button></div>
    <div class="row"><button id="ltap" class="btn">Toca al pulso</button><span id="ltapMsg" class="sm"></span></div><p class="sm">O mejor: con la canción sonando, toca este botón (o la tecla T) 8 veces siguiendo el pulso, y la app calcula sola el retraso de tu equipo.</p>
    <div class="row"><button id="ledit" class="btn" aria-pressed="false">Corregir acordes</button></div><p class="sm">Actívalo y toca un acorde de la cuadrícula para cambiarlo. Queda guardado para este video.</p>
-   <div id="led" class="led" hidden><b id="ledT"></b><label>Nota <select id="ledR"></select></label><label>Tipo <select id="ledQ"></select></label><button id="ledSave" class="btn primary">Guardar</button><button id="ledCancel" class="btn">Cancelar</button></div></div>
+   <div id="led" class="led" hidden><b id="ledT"></b><label>Nota <select id="ledR"></select></label><label>Tipo <select id="ledQ"></select></label><label>Inicio (s) <input id="ledStart" type="number" min="0" step="0.01"></label><label>Fin (s) <input id="ledEnd" type="number" min="0" step="0.01"></label>
+    <button id="ledSave" class="btn primary">Guardar</button><button id="ledCancel" class="btn">Cancelar</button>
+    <button id="ledSplit" class="btn">Dividir al medio</button><button id="ledJoin" class="btn">Unir con el siguiente</button>
+    <button id="ledRepeat" class="btn">Aplicar a repetición similar</button><button id="ledRestore" class="btn">Volver al análisis</button>
+    <div id="ledOptions"></div><p id="ledMsg" class="sm" role="status"></p></div><button id="ledUndo" class="btn" disabled>Deshacer corrección</button></div>
   <div class="card"><h3>Lo que suena</h3><p class="sm">Tonalidad estimada: <b id="lkey">—</b></p><div id="lchroma" class="chroma lchroma"></div>
    <div class="row ctl">Cejilla <button id="lcapom" aria-label="Bajar cejilla">−</button><b id="lcapov">0</b><button id="lcapop" aria-label="Subir cejilla">+</button>
+   <div class="row ctl">Cifrado <button id="ltransposeDown" aria-label="Bajar semitono">−</button><b id="ltransposeValue">0</b><button id="ltransposeUp" aria-label="Subir semitono">+</button></div>
    <label class="ctl">Notas <select id="lnameSel"><option value="en">C D E</option><option value="sp">Do Re Mi</option></select></label></div></div>
  </section>
+ <section id="livePractice" class="band" hidden></section>
  <section class="band"><details><summary>Configuración: clave de YouTube</summary>
   <p class="sm">Para buscar por nombre hace falta una clave gratuita de la API de YouTube. Si quien publicó la app ya la puso en <code>config.js</code>, no necesitas nada. Si no, puedes pegar la tuya aquí: se guarda sólo en este navegador.</p>
   <form id="lkeyForm" class="lsearch"><input id="lkeyIn" type="password" placeholder="Clave de API (AIza…)" aria-label="Clave de API de YouTube" autocomplete="off"><button class="btn">Guardar</button></form><p id="lkeyMsg" class="sm"></p></details></section>
@@ -72,36 +83,77 @@
   <button id="blisten" class="btn primary">Escuchar</button>
  </nav>
 </div>
-<div id="fmode" hidden>
-<section class="band"><div class="load" style="justify-content:flex-start"><label class="btn primary" for="file"><svg viewBox="0 0 24 24"><path d="M11 4h2v9l3-3 1.4 1.4L12 16.8 6.6 11.4 8 10l3 3zM5 18h14v2H5z"/></svg>Cargar canción</label><input type="file" id="file" accept="audio/*,video/*" hidden>
+<div id="fmode" role="tabpanel" aria-labelledby="mode-file" hidden>
+<section class="band"><div class="load" style="justify-content:flex-start"><button type="button" class="btn primary" id="chooseFile"><svg viewBox="0 0 24 24"><path d="M11 4h2v9l3-3 1.4 1.4L12 16.8 6.6 11.4 8 10l3 3zM5 18h14v2H5z"/></svg>Cargar canción</button><input type="file" id="file" accept="audio/*,video/*" hidden>
   <button id="demo" class="btn">Probar la demo</button><p class="hint" style="text-align:left">MP3, WAV, M4A… El audio se analiza en tu dispositivo, no se sube a ningún sitio. También puedes arrastrarlo aquí.</p></div>
- <div id="prog" hidden><div class="pbar"><i></i></div><span>Preparando…</span></div>
+ <details id="fDirect"><summary>Abrir enlace directo de audio o video</summary>
+  <form id="fLinkForm" class="lsearch"><input id="fLink" type="url" required placeholder="https://…/grabación.mp3" aria-label="Enlace directo a la grabación"><button class="btn">Abrir enlace</button></form>
+  <p class="sm">Funciona con grabaciones cuyo servidor permite que el navegador lea el audio.</p>
+ </details>
+ <div id="fileLyricReference" class="row" hidden>
+  <label><input id="useReferenceLyrics" type="checkbox"> Reusar letra sincronizada de la vista anterior</label>
+  <span class="sm">Úsala si abriste la misma versión de la canción.</span>
+ </div>
+ <div id="prog" role="status" hidden><div class="pbar"><i></i></div><span>Preparando…</span></div>
 </section>
 <main id="app" hidden>
  <section class="stage band">
   <div><div class="lbl">Ahora suena</div><div id="song"></div><div id="cur" class="chord">C</div><div id="curInfo" class="info"></div>
    <div class="beats" id="beats" aria-label="Pulso dentro del compás"><i></i><i></i><i></i><i></i></div>
-   <div class="next"><span>Siguiente</span><b id="nxt">—</b><em id="nxtIn"></em><div class="nbar"><i id="nbar"></i></div></div></div>
-  <div class="diag"><div class="tabs" id="tabs"><button class="tab" data-i="guitar">Guitarra</button><button class="tab" data-i="piano">Piano</button><button class="tab" data-i="bass">Bajo</button><button class="tab" data-i="uke">Ukelele</button></div>
+   <div class="next"><span>Siguiente</span><b id="nxt">—</b><em id="nxtIn"></em><div class="nbar"><i id="nbar"></i></div></div><div id="lyricFile" class="info" hidden></div></div>
+  <div class="diag"><div id="fvisual" aria-label="Video de la grabación" hidden></div><div class="tabs" id="tabs"><button class="tab" data-i="guitar">Guitarra</button><button class="tab" data-i="piano">Piano</button><button class="tab" data-i="bass">Bajo</button><button class="tab" data-i="uke">Ukelele</button></div>
    <div class="dgrow"><div id="dg" class="dg" title="Toca el diagrama para escuchar el acorde"></div><div class="dgN">Siguiente<div id="dgN"></div></div></div>
-   <div id="dgNote" class="note"></div></div>
+   <div id="dgNote" class="note"></div><button id="hearChord" class="btn" type="button">Escuchar acorde</button></div>
  </section>
  <section class="transport band">
   <button id="play" class="btn primary"></button><span id="time">0:00 / 0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Posición">
   <label class="ctl"><input type="checkbox" id="metro"> Metrónomo</label>
-  <span class="ctl">Transponer <button id="trm" aria-label="Bajar semitono">−</button><b id="trv">0</b><button id="trp" aria-label="Subir semitono">+</button></span>
+  <span class="ctl">Transponer cifrado <button id="trm" aria-label="Bajar semitono">−</button><b id="trv">0</b><button id="trp" aria-label="Subir semitono">+</button></span>
   <span class="ctl" id="capoBox">Cejilla <button id="capom" aria-label="Bajar cejilla">−</button><b id="capov">0</b><button id="capop" aria-label="Subir cejilla">+</button></span>
   <label class="ctl">Notas <select id="nameSel"><option value="en">C D E</option><option value="sp">Do Re Mi</option></select></label>
   <span class="ctl tip"><span id="capoTip"></span><button id="capoSug" class="linkb">Aplicar</button></span>
  </section>
+ <section class="band" id="fileMix" aria-label="Mezcla de ensayo">
+  <button class="btn" type="button" data-mix-toggle aria-pressed="false">Mezcla de ensayo</button>
+  <div class="row" data-mix-options hidden>
+   <label><input type="checkbox" data-mix-track="vocals" checked> Voz</label>
+   <label><input type="checkbox" data-mix-track="drums" checked> Percusión</label>
+   <label><input type="checkbox" data-mix-track="bass"> Bajo</label>
+   <label><input type="checkbox" data-mix-track="other"> Otros instrumentos</label>
+   <button type="button" class="btn" data-mix-voice-drums>Solo voz y percusión</button>
+  </div>
+  <p class="sm" data-mix-status role="status"></p>
+ </section>
  <div class="lanew" id="laneWrap"><div class="lane" id="lane"></div></div>
+ <section id="filePractice" class="band"></section>
+ <section class="band"><details><summary>Corregir cifrado de Archivo</summary>
+  <p class="sm">Elige un tramo de la cinta. Los tiempos se indican en segundos de la grabación.</p>
+  <div class="row"><span id="fedTarget"></span><label>Inicio <input id="fedStart" type="number" min="0" step="0.01"></label>
+   <label>Fin <input id="fedEnd" type="number" min="0" step="0.01"></label><label>Nota <select id="fedR"></select></label>
+   <label>Tipo <select id="fedQ"></select></label><button id="fedSave" class="btn">Guardar corrección</button>
+   <button id="fedSplit" class="btn">Dividir al medio</button><button id="fedJoin" class="btn">Unir con el siguiente</button>
+   <button id="fedRepeat" class="btn">Aplicar a repetición similar</button><button id="fedRestore" class="btn">Volver al análisis</button>
+   <button id="fedUndo" class="btn" disabled>Deshacer</button><p id="fedOptions" class="sm"></p><p id="fedMsg" class="sm" role="status"></p></div>
+ </details></section>
  <section class="band grid">
   <div class="card" id="keyCard"></div>
   <div class="card"><h3>Notas que suenan ahora</h3><p class="sm">Energía de cada una de las 12 notas en este instante. En naranja, las del acorde detectado.</p><div id="chroma" class="chroma"></div></div>
   <div class="card" id="resCard"></div>
  </section>
  <section class="band"><h2>Rearmonizar</h2><p class="sm">Cambia la armonía de la canción y todo (diagramas, cinta, cifrado) se actualiza. Los acordes cambiados aparecen con borde punteado.</p>
-  <div id="modes" class="modes"></div><p id="modeExp"></p></section>
+  <div id="modes" class="modes"></div><p id="modeExp"></p>
+  <details><summary>Acompañamiento de ensayo</summary>
+   <label><input id="fband" type="checkbox"> Reproducir acompañamiento generado</label>
+   <label><input id="fbandBass" type="checkbox" checked> Bajo</label>
+   <label><input id="fbandPiano" type="checkbox" checked> Piano</label>
+   <label><input id="fbandGuitar" type="checkbox" checked> Guitarra</label>
+   <label><input id="fbandDrum" type="checkbox" checked> Percusión</label>
+   <label>Guía de <select id="fbandRole">
+    <option value="all">Toda la banda</option><option value="bass">Bajo</option>
+    <option value="piano">Piano</option><option value="guitar">Guitarra rítmica</option>
+    <option value="guitar2">Segunda guitarra</option><option value="drum">Percusión</option>
+   </select></label><button id="fbandGuide" class="btn">Exportar guía</button>
+  </details></section>
  <section class="band"><details><summary>¿Cómo funciona por dentro?</summary><ol>
   <li><b>Cromagrama.</b> El audio se corta en trocitos de 0,1 s y con la transformada de Fourier se mide cuánta energía hay en cada frecuencia. Todas las octavas de una nota se suman: así sale un "termómetro" de 12 notas (lo ves en la tarjeta de notas).</li>
   <li><b>Pulso.</b> Se buscan los ataques (golpes, rasgueos) y se calcula cada cuánto se repiten: eso da el tempo en BPM y la posición de cada tiempo.</li>
@@ -111,13 +163,47 @@
   <p class="sm">Es un prototipo: funciona muy bien con canciones de armonía clara (pop, rock, baladas) y se equivoca más con mezclas muy cargadas, distorsión o jazz complejo.</p></details></section>
 </main>
 </div>
-<script src="config.js?v=20261213c"></script>
-<script src="src/core.js?v=20261213c"></script>
-<script src="src/ear.js?v=20261213c"></script>
-<script src="src/instruments.js?v=20261213c"></script>
-<script src="src/file-mode.js?v=20261213c"></script>
-<script src="src/cloud.js?v=20261213c"></script>
-<script src="src/live.js?v=20261213c"></script>
-<script src="src/lyrics.js?v=20261213c"></script>
+<section class="band"><details><summary>Biblioteca local y comparación de versiones</summary>
+ <p class="sm" id="libraryStatus" role="status"></p><div class="row" id="libraryList"></div>
+ <label>Versión A <select id="compareA"></select></label>
+ <label>Versión B <select id="compareB"></select></label>
+ <button type="button" class="btn" id="compareRun">Comparar</button>
+ <button type="button" class="btn" id="importChart">Importar respaldo JSON</button><input id="chartInput" type="file" accept=".json,application/json" hidden><ol id="compareResult"></ol>
+</details></section>
+<template id="practiceTemplate">
+ <details><summary>Ensayar, letra y exportar</summary>
+  <div class="row"><button class="btn" data-act="a">Marcar A</button><button class="btn" data-act="b">Marcar B</button>
+   <button class="btn" data-act="loop" aria-pressed="false">Activar bucle</button>
+   <label>Velocidad <select data-act="speed"><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1" selected>100 %</option><option value="1.25">125 %</option><option value="1.5">150 %</option></select></label>
+   <button class="btn" data-act="count">Cuenta de entrada</button></div>
+  <div class="row"><button class="btn" data-act="transition">Practicar este cambio</button>
+   <button class="btn" data-act="done">Ya me sale</button><button class="btn" data-act="midiInput" aria-pressed="false">Evaluar con teclado MIDI</button><button class="btn" data-act="memory" aria-pressed="false">Ensayar de memoria</button>
+   <button class="btn" data-act="positions" aria-pressed="false">Digitaciones para la frase</button></div>
+  <p class="sm" data-act="status" role="status"></p>
+  <details><summary>Letra sincronizada propia (LRC)</summary><label class="ctl">Letra <textarea data-act="lrc" rows="4" cols="36" placeholder="[00:12.50] Escribe la primera frase"></textarea></label>
+   <button class="btn" data-act="mark">Marcar tiempo actual</button><button class="btn" data-act="lyrics">Aplicar letra</button>
+  </details>
+  <details><summary>Tempo, tonalidad y compás manuales</summary>
+   <label>BPM <input data-act="bpm" type="number" min="30" max="300" placeholder="Automático"></label>
+   <label>Tonalidad <select data-act="key"><option value="">Automática</option></select></label>
+   <label>Compás <select data-act="meter"><option>4/4</option><option>3/4</option><option>6/8</option></select></label>
+   <button class="btn" data-act="origin">Marcar primer tiempo aquí</button>
+   <button class="btn" data-act="manual">Aplicar</button></details>
+  <div class="row"><button class="btn" data-act="library">Guardar en biblioteca</button>
+   <button class="btn" data-act="text">Cifrado TXT</button><button class="btn" data-act="json">Respaldo JSON</button><button class="btn" data-act="midi">Cifrado MIDI</button></div>
+ </details>
+</template>
+<script src="config.js?v=20261213d"></script>
+<script src="src/core.js?v=20261213d"></script>
+<script src="src/ear.js?v=20261213d"></script>
+<script src="src/instruments.js?v=20261213d"></script>
+<script src="src/practice.js?v=20261213d"></script>
+<script src="src/arrangement.js?v=20261213d"></script>
+<script src="src/live-instruments.js?v=20261213d"></script>
+<script src="src/practice-mix.js?v=20261213d"></script>
+<script src="src/file-mode.js?v=20261213d"></script>
+<script src="src/cloud.js?v=20261213d"></script>
+<script src="src/live.js?v=20261213d"></script>
+<script src="src/lyrics.js?v=20261213d"></script>
 <script>renderLevels();</script>
 </body></html>

@@ -3,6 +3,7 @@ const fs = require('fs'), path = require('path');
 const tf = require('@tensorflow/tfjs-node');
 const { BasicPitch } = require('@spotify/basic-pitch');
 const C = require('../../src/core.js');
+const boundaryScore = require('./boundaries');
 const dir = process.argv[2] || 'bench', meta = JSON.parse(fs.readFileSync(path.join(dir, 'truth.json')));
 const NOTES = C.NOTES, QI = C.QI;
 function readWav(p) {
@@ -23,11 +24,12 @@ function score(segs, truth, dur) {
     const s = segs.find(x => t >= x.start && t < x.end); tot++;
     if (s && s.root === T.r && fam(s.q) === fam(T.q)) { mm++; if (s.q === T.q) ex++; }
   }
-  // error de frontera: para cada cambio real, distancia al cambio detectado más cercano
-  const ch = segs.slice(1).map(s => s.start), errs = [];
-  truth.slice(1).forEach((g, i) => { if (g[2] !== truth[i][2] && ch.length) errs.push(Math.min(...ch.map(c => Math.abs(c - g[0])))); });
-  errs.sort((a, b) => a - b);
-  return { mm: mm / tot, ex: ex / tot, bmed: errs[errs.length >> 1] || 0, bhit: errs.filter(e => e < 0.25).length / (errs.length || 1) };
+  const ch = segs.slice(1).map(s => s.start).filter(t => t < truth.at(-1)[1]);
+  const tc = truth.slice(1).filter((g,i)=>g[2]!==truth[i][2]).map(g=>g[0]);
+  const match = boundaryScore(tc,ch,0.25);
+  const errs = match.errors.map(Math.abs).sort((a,b)=>a-b);
+  return { mm: mm / tot, ex: ex / tot, bmed: errs[errs.length >> 1] || 0, bhit: match.recall };
+
 }
 const KEYS=['fft','m5','m5f86','m7','m5s','m6'];
 (async () => {

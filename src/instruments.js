@@ -3,6 +3,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>{t=Math.max(0,t);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');};
 let pref={};try{pref=JSON.parse(localStorage.getItem('acordes-pref')||'{}');}catch(e){}
+if(!pref||typeof pref!=='object')pref={};
 const st={inst:pref.inst||'guitar',sp:!!pref.sp,level:pref.level||'basico',sync:+pref.sync||0,tr:0,capo:0,mode:'orig',metro:false,pos:pref.pos||{}};
 const savePref=()=>{try{localStorage.setItem('acordes-pref',JSON.stringify({inst:st.inst,sp:st.sp,level:st.level,sync:st.sync,pos:st.pos}));}catch(e){}};
 const nm=(r,q)=>chordName(r,q,st.sp);
@@ -69,7 +70,7 @@ function fretSVG(fr,open,root,ivs,title,small){
 }
 // ================= Ukelele (búsqueda automática de posición) =================
 function ukeShapes(root,q){
-  const tones=QUAL[q].iv.map(i=>(root+i)%12),need=tones.length===4?tones.filter((_,j)=>j!==2):tones,OP=[67,60,64,69],out=[],seen=new Set();
+  const tones=QUAL[q].iv.map(i=>(root+i)%12),need=tones.length===4&&QUAL[q].iv[2]===7?tones.filter((_,j)=>j!==2):tones,OP=[67,60,64,69],out=[],seen=new Set();
   for(let s=0;s<=9;s++){let best=null;const cand=OP.map(o=>{const c=[];for(let f=0;f<=s+3;f++)if((f===0||f>=Math.max(1,s))&&tones.includes((o+f)%12))c.push(f);return c;});
     if(cand.some(c=>!c.length))continue;
     const rec=(i,cur)=>{if(i===4){const pcs=cur.map((f,k)=>(OP[k]+f)%12);if(!need.every(t=>pcs.includes(t)))return;
@@ -125,16 +126,17 @@ function bassSVG(root,q,title){
   return `<svg viewBox="0 0 ${W} ${H}" class="bsvg" role="img" aria-label="${esc(title)}">${g}</svg>`;
 }
 // small=true es el diagrama de "siguiente": se elige cerca del actual. El actual se elige cerca del anterior.
-function diagram(c,small){
+function diagram(c,small,planned){
   if(!c||c.q<0)return `<div class="nc">Sin acorde (silencio o percusión)</div>`;
   const r=c.root,q=c.q,title=nm(r,q),inst=st.inst;
   if(inst==='bass')return small?`<div class="mini">${esc(title)}</div>`:bassSVG(r,q,title);
   const cr=inst==='guitar'?(r-st.capo+12)%12:r,id=cr+':'+q,list=inst==='guitar'?guitarShapes(cr,q):inst==='uke'?ukeShapes(r,q):pianoShapes(r,q);
   if(!small&&VL.cur[inst]&&VL.cur[inst].id!==id)VL.prev[inst]=VL.cur[inst].v;
-  const ref=small?(VL.cur[inst]||{}).v:VL.prev[inst],P=pickVoicing(list,id,ref);if(!P.v)return `<div class="mini">${esc(title)}</div>`;
+  const ref=small?(VL.cur[inst]||{}).v:VL.prev[inst];
+  const P=planned!=null&&list[planned]?{v:list[planned],i:planned,n:list.length}:pickVoicing(list,id,ref);if(!P.v)return `<div class="mini">${esc(title)}</div>`;
   if(!small)VL.cur[inst]={id,v:P.v};
   const more=!small&&P.n>1?`<button class="pos" data-id="${id}" data-n="${P.n}" data-i="${P.i}" title="Ver otra forma de tocarlo">Posición ${P.i+1} de ${P.n}${P.v.kind?' · '+esc(P.v.kind):''} ↻</button>`:'';
-  if(inst==='piano')return small?`<div class="mini">${esc(title)}</div>`:pianoSVG(r,q,title,P.v.notes,P.v.kind)+more;
+  if(inst==='piano')return pianoSVG(r,q,title,P.v.notes,P.v.kind)+more;
   const t=inst==='guitar'&&st.capo?`${nm(cr,q)} (suena ${title})`:title;
   return fretSVG(P.v.fr,P.v.kind==='primera posición',cr,{},t,small)+more;
 }
@@ -151,19 +153,38 @@ const NOTE_TXT={guitar:'Números = dedo (1 índice … 4 meñique). × = no toca
 // beats: duración mínima de un acorde (en tiempos) · live: lo mismo en segundos para el modo en vivo
 // thr: cuánta "evidencia" necesita un acorde nuevo para reemplazar al actual en vivo · alpha: suavizado
 const LEVELS={
- basico:{t:'Básico',beats:2,live:0.9,thr:0.8,alpha:0.22,hold:0.5,lag:0.6,triads:true,dia:0.1,d:'Acordes que duran al menos dos tiempos, sólo mayores y menores. Para tocar sin perderse.'},
+ basico:{t:'Básico',beats:2,live:0.9,thr:0.8,alpha:0.22,hold:0.5,lag:0.6,triads:true,dia:0.1,d:'Acordes que duran al menos dos tiempos, mayores, menores y disminuidos, sin extensiones. Para tocar sin perderse.'},
  intermedio:{t:'Intermedio',beats:1,live:0.5,thr:0.5,alpha:0.27,hold:0.3,lag:0.5,triads:false,dia:0.07,d:'Todos los acordes que duran al menos un tiempo, con séptimas.'},
  completo:{t:'Completo',beats:0.5,live:0.25,thr:0.3,alpha:0.32,hold:0.2,lag:0.4,triads:false,dia:0.05,d:'Todo lo que se detecta. Los acordes muy cortos (de paso) se ven pequeños y en gris.'}};
 const LV=()=>LEVELS[st.level]||LEVELS.basico;
 const triadQ=q=>q<0?q:({2:0,3:0,4:1,6:0,7:5}[q]??q);
-function mergeSame(v){const o=[];for(const s of v){const L=o[o.length-1];if(L&&L.root===s.root&&L.q===s.q){L.end=s.end;}else o.push({...s});}return o;}
-// Quita los acordes más cortos que minDur: cada uno se absorbe en el vecino más largo
+function mergeSame(v){
+  const out=[];
+  for(const s of v){
+    const last=out[out.length-1];
+    if(last&&!last.user&&!s.user&&last.root===s.root&&last.q===s.q&&Math.abs(last.end-s.start)<0.01)last.end=s.end;
+    else out.push({...s});
+  }
+  return out;
+}
 function simplifySegs(segs,minDur,triads){
-  let v=mergeSame(segs.map(s=>({...s,q:triads?triadQ(s.q):s.q})));
-  for(;;){let mi=-1,md=Infinity;v.forEach((s,i)=>{const d=s.end-s.start;if(d<minDur&&d<md&&v.length>1&&!s.user){md=d;mi=i;}});if(mi<0)break;
-    const p=v[mi-1],n=v[mi+1],tgt=!p?n:!n?p:(p.end-p.start>=n.end-n.start?p:n);
-    if(tgt===p)p.end=v[mi].end;else n.start=v[mi].start;v.splice(mi,1);v=mergeSame(v);}
-  return v;
+  let v=mergeSame(segs.map(s=>({...s,q:triads&&!s.user?triadQ(s.q):s.q})));
+  for(;;){
+    let index=-1,shortest=Infinity,target=-1;
+    v.forEach((s,i)=>{
+      const d=s.end-s.start;
+      if(s.user||s.q<0||d>=minDur||d>=shortest)return;
+      const p=v[i-1],n=v[i+1];
+      const left=p&&!p.user&&p.q>=0&&Math.abs(p.end-s.start)<0.01?p.end-p.start:-1;
+      const right=n&&!n.user&&n.q>=0&&Math.abs(s.end-n.start)<0.01?n.end-n.start:-1;
+      if(left<0&&right<0)return;
+      index=i;shortest=d;target=left>=right?i-1:i+1;
+    });
+    if(index<0)return v;
+    if(target<index)v[target].end=v[index].end;
+    else v[target].start=v[index].start;
+    v.splice(index,1);v=mergeSame(v);
+  }
 }
 const isPass=s=>st.level==='completo'&&s.end-s.start<0.6;
 function renderLevels(){document.querySelectorAll('.lvl').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.level));const d=document.getElementById('lvlD');if(d)d.textContent=LV().d;}

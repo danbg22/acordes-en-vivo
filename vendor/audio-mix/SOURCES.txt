@@ -1,0 +1,13 @@
+@audio/neural-separate 0.7.1, @audio/neural-runtime 0.2.1,
+@audio/resample-sinc 1.4.0 and fourier-transform 2.8.0, built for the
+browser with esbuild. Distributed notices are in NOTICE-audiojs.txt.
+https://github.com/audiojs/neural
+https://www.npmjs.com/package/@audio/neural-separate/v/0.7.1
+
+ONNX Runtime Web 1.24.3, WASM distribution. MIT.
+https://github.com/microsoft/onnxruntime/tree/v1.24.3
+
+SCNet, ONNX (int8 weights), exported by Audio JS. MIT.
+https://huggingface.co/audiojs/scnet/tree/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46
+https://github.com/starrytong/SCNet/issues/35
+SHA-256 98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845
