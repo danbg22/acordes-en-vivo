@@ -10,4 +10,7 @@
 - `node cache.js hard` — guarda la salida de Basic Pitch (notas y ataques) en `cache/`.
 - `node ev.js [core.js] nombre hard` — pulso (F ±70 ms), acordes, cambios a <0,1 s y <0,25 s.
 - `HM=25 node livesim.js ../../src/core.js hard` — simula el modo en vivo (análisis cada 8 s + re-decisión global).
-Resultado (set difícil, simulación en vivo): cambios a <0,1 s 77,6 → 82,5 %, <0,25 s 80,7 → 86,4 %, acordes 89,5 → 90,0 %.
+Resultado histórico (set difícil, simulación en vivo, asociación anterior por frontera más cercana): cambios a <0,1 s 77,6 → 82,5 %, <0,25 s 80,7 → 86,4 %, acordes 89,5 → 90,0 %.
+
+La métrica actual de cambios se empareja uno a uno. Los cambios omitidos
+reducen la recuperación y los cambios sobrantes se cuentan como extras.

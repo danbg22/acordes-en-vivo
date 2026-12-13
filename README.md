@@ -47,3 +47,43 @@ Pegar un enlace funciona sin clave. Para buscar por nombre:
 2. En *Credenciales*, crea una **clave de API**.
 3. Restríngela: *Restricciones de aplicación → Sitios web* con `https://danbg22.github.io/*`, y *Restricciones de API → YouTube Data API v3*.
 4. Pégala en `config.js`.
+
+## Ensayar con la versión web
+
+- En **YouTube**, pega un enlace, pulsa **Escuchar** y comparte el audio de
+  esa pestaña o usa el micrófono. Si activas **Reconocer instrumentos y
+  voces**, el clasificador escucha los mismos bloques de audio que el
+  reconocedor de acordes. Muestra posibles voces, coro, bajo, guitarras,
+  ukelele, piano, teclados, batería, percusión, cuerdas y vientos. La
+  clasificación es aproximada y depende de la mezcla, del ruido y de si el
+  instrumento se oye con claridad.
+- El detector usa **YAMNet**, ejecutado localmente con MediaPipe en un
+  Web Worker. El modelo y su motor se cargan solo al activar el botón.
+  No requiere subir un archivo ni transmite el audio capturado. Estima
+  qué fuentes están presentes. La separación en pistas y el control
+  individual de volumen requieren otro tipo de modelo, como el que usa
+  Moises Live.
+- En **Ensayar, letra y exportar** puedes marcar A y B, elegir una velocidad
+  disponible, iniciar una cuenta de entrada, practicar una transición,
+  elegir digitaciones para la frase o esconder el cifrado para tocar de
+  memoria. El botón **Ya me sale** amplía el fragmento y vuelve a la
+  grabación. El modo MIDI opcional evalúa si el acorde que tocas llega a
+  tiempo cuando conectas un teclado compatible. En Archivo, el reproductor
+  conserva la altura al variar la velocidad.
+- Puedes pegar tu letra con marcas LRC, por ejemplo
+  `[00:12.50] Primera frase`. Para alinear acordes con palabras añade
+  marcas internas como `[00:12.50]<00:12.50>Primera <00:13.20>frase`.
+  También puedes exportar el cifrado en TXT, MIDI y JSON e importar el
+  respaldo JSON en **Biblioteca local y comparación de versiones**.
+- Al guardar un archivo explícitamente en la biblioteca se guarda una copia
+  local del audio, si el navegador tiene espacio. Para YouTube se guarda el
+  cifrado y el enlace del video, sin conservar su audio. La comparación
+  local alinea sucesiones de acordes, sugiere una transposición y muestra
+  discrepancias. En Archivo puedes generar un acompañamiento con bajo,
+  piano, guitarra y percusión y exportar guías por instrumento para la banda.
+- Las correcciones se pueden deshacer y se conservan por separado del
+  análisis. La velocidad de YouTube depende de las opciones que expone
+  cada video. El control **Transponer cifrado** modifica los acordes
+  mostrados y las guías derivadas. La grabación se mantiene en su tono.
+
+Pruebas automatizadas: `node --test tests/*.test.js`.

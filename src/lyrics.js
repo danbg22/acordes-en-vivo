@@ -69,7 +69,8 @@ function updBadge(){const b=$('#blyr');if(!b)return;const ok=L&&L.lines.length;b
 
 // ---------- Guardado por video (sólo en este navegador)
 function save(){if(id&&id!=='demo'&&L)ls.set('acv-lyr-'+id,JSON.stringify(L));updBadge();}
-function load(vid){id=vid;L=null;alts=[];marking=false;curRow=-1;rKey='';$('#lyAlt').hidden=true;$('#lyEd').hidden=true;setMark(false);
+function load(vid,fallback){id=vid;searchTok++;L=null;alts=[];marking=false;curRow=-1;rKey='';$('#lyAlt').hidden=true;$('#lyEd').hidden=true;setMark(false);
+  if(fallback?.length&&!ls.get('acv-lyr-'+vid)){setOwnLyrics(fallback);return;}
   if(!vid||vid==='demo'){setState('none',vid==='demo'?'La demo es instrumental: no tiene letra.':'');render(true);return;}
   const s=ls.get('acv-lyr-'+vid);if(s){try{L=JSON.parse(s);}catch(e){L=null;}}
   if(L){setState('ok','');render(true);}else{render(true);search(false);}if(lview==='lyrics')toStage();}
@@ -178,11 +179,21 @@ function stamp(){if(!L)return;const i=L.lines.findIndex(l=>l.t==null);if(i<0)ret
 function unstamp(){if(!L)return;let i=L.lines.findIndex(l=>l.t==null);i=i<0?L.lines.length-1:i-1;if(i<0)return;L.lines[i].t=null;L.synced=false;save();rKey='';updMark();}
 
 // ---------- Vista: alternar Acordes / Letra
-function setView(v){lview=v;ls.set('acv-view',v);const on=v==='lyrics';$('#lyr').hidden=!on;$('#lstage').classList.toggle('lyrmode',on);
+function setView(v){lview=v;ls.set('acv-view',v);const on=v==='lyrics'&&!ACV.memory();$('#lyr').hidden=!on;$('#lstage').classList.toggle('lyrmode',on);
   $('#blyr').setAttribute('aria-pressed',on);$('#blyr').querySelector('span').textContent=on?'Acordes':'Letra';rKey='';curRow=-1;if(on)render(true);}
 
 // ---------- Eventos
-document.addEventListener('acv-video',e=>load(e.detail.id));
+function setOwnLyrics(lines){
+  searchTok++;
+  L=lines.length?{lines,synced:true,src:'user',meta:{},off:0}:null;
+  if(L){setState('ok','');save();}
+  else{if(id)ls.del('acv-lyr-'+id);setState('none','');}
+  render(true);
+}
+document.addEventListener('acv-video',e=>load(e.detail.id,e.detail.lyrics));
+document.addEventListener('acv-own-lyrics',e=>setOwnLyrics(e.detail));
+document.addEventListener('acv-lyrics-visibility',()=>setView(lview));
+window.currentLiveLyrics=()=>L?.lines?.filter(l=>l.t!=null).map(l=>({...l,t:Math.max(0,l.t+(L.off||0))}))||null;
 $('#blyr').addEventListener('click',()=>{setView(lview==='lyrics'?'chords':'lyrics');if(lview==='lyrics')toStage();});
 $('#lyOpt').addEventListener('click',()=>{const o=$('#lyr').classList.toggle('open');$('#lyOpt').setAttribute('aria-expanded',o);});
 // En el celular: al abrir la letra, deja el video arriba y la letra debajo, sin tener que desplazar la página
@@ -209,7 +220,7 @@ box.addEventListener('click',e=>{const b=e.target.closest('[data-act="paste"]');
   if(r&&estimated()&&ACV.playing()&&!ch){const row=rows[+r.dataset.j];if(row&&row.i!=null){anchorLine(row.i);return;}}
   if(!isNaN(t)){ACV.seek(t-(st.sync||0)-0.4);userScrollAt=0;curRow=-1;}});
 $('#lyClear').addEventListener('click',()=>{if(!L)return;L.lines.forEach(l=>{if(l.a){l.t=null;delete l.a;}});L.synced=L.lines.every(l=>l.t!=null);save();rKey='';$('#lyMsg').textContent='Ajustes quitados: tiempos estimados otra vez.';});
-document.addEventListener('keydown',e=>{if($('#lmode').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+document.addEventListener('keydown',e=>{if($('#lmode').hidden||editableTarget(e))return;
   if(marking&&(e.code==='Enter'||e.code==='ArrowDown'||e.code==='NumpadEnter')){e.preventDefault();stamp();}
   else if(marking&&e.code==='Backspace'){e.preventDefault();unstamp();}
   else if(e.code==='KeyL'&&!e.ctrlKey&&!e.metaKey&&ACV.vid()){e.preventDefault();setView(lview==='lyrics'?'chords':'lyrics');}});

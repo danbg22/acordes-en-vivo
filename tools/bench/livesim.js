@@ -1,5 +1,5 @@
 // Simula el modo en vivo: cada 8 s se analiza la ventana (máx 75 s) y se re-decide la canción entera con song.feat
-const fs=require('fs');const C=require(process.argv[2]);const dir=process.argv[3]||'hard';const meta=JSON.parse(fs.readFileSync(dir+'/truth.json'));
+const fs=require('fs');const boundaryScore=require('./boundaries');const C=require(process.argv[2]);const dir=process.argv[3]||'hard';const meta=JSON.parse(fs.readFileSync(dir+'/truth.json'));
 const ld=f=>{const b=fs.readFileSync(f);return new Float32Array(b.buffer,b.byteOffset,b.length/4);};const NOTES=C.NOTES,QI=C.QI;
 const parse=c=>{const m=c.match(/^([A-G][#b]?)(.*)$/);let r=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'].indexOf(m[1]);if(r<0)r=['C','Db','D','D#','E','F','Gb','G','G#','A','A#','B'].indexOf(m[1]);return{r,q:QI[m[2]||'M']};};
 const fam=q=>q<0?'N':C.QUAL[q].fam;
@@ -16,6 +16,8 @@ const fam=q=>q<0?'N':C.QUAL[q].fam;
  const sm=C.repeatSmooth(song.feat,song.feat.some(x=>x.off)?16:8);let segs=C.decodeBeats(sm,null,{});const key=C.keyFromChords(segs);segs=C.decodeBeats(sm,key,{dia:0.07,penOff:+process.env.PO||undefined,pen:+process.env.PEN||undefined});
  const truth=m.truth,end=Math.min(N/sr,truth[truth.length-1][1]);let tot=0,mm=0;
  for(let t=0.05;t<end;t+=0.05){const g=truth.find(x=>t>=x[0]&&t<x[1]);if(!g)continue;const T=parse(g[2]);const s=segs.find(x=>t>=x.start&&t<x.end);tot++;if(s&&s.root===T.r&&fam(s.q)===fam(T.q))mm++;}
- const ch=segs.slice(1).map(s=>s.start),errs=[];truth.slice(1).forEach((g,i)=>{if(g[2]!==truth[i][2])errs.push(Math.min(...ch.map(c=>Math.abs(c-g[0]))));});
- agg.push({ex:Math.max(0,ch.length-errs.length)/errs.length,mm:mm/tot,h25:errs.filter(e=>e<0.25).length/errs.length,h10:errs.filter(e=>e<0.1).length/errs.length});}
+ const ch=segs.slice(1).map(s=>s.start).filter(t=>t<end);
+ const tc=truth.slice(1).filter((g,i)=>g[2]!==truth[i][2]).map(g=>g[0]);
+ const m10=boundaryScore(tc,ch,0.1),m25=boundaryScore(tc,ch,0.25);
+ agg.push({ex:m25.extra/(tc.length||1),mm:mm/(tot||1),h25:m25.recall,h10:m10.recall});}
  const a=k=>(agg.reduce((s,r)=>s+r[k],0)/agg.length*100).toFixed(1);console.log(process.env.O||'',dir,'acc',a('mm'),'<0.1',a('h10'),'<0.25',a('h25'),'extra',a('ex'));})();

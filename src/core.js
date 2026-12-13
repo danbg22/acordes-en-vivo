@@ -4,9 +4,25 @@ const SOLFEO = {C:'Do','C#':'Do#',Db:'Reb',D:'Re','D#':'Re#',Eb:'Mib',E:'Mi',F:'
 // Ortografía según la tonalidad: en Si mayor se escribe D#m, no Ebm
 const NOTES_S=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],NOTES_F=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 let SPELL=null;
-function setSpell(key){if(!key){SPELL=null;return;}const t=key.tonic,maj=key.mode==='mayor';
-  const sharp=maj?[7,2,9,4,11,6,1]:[4,11,6,1,8,3,10],flat=maj?[5,10,3,8]:[2,7,0,5];
-  SPELL=sharp.includes(t)?NOTES_S:flat.includes(t)?NOTES_F:null;}
+function setSpell(key){
+  if(!key){SPELL=null;return;}
+  const t=key.tonic,major=key.mode==='mayor';
+  const sharp=major?[7,2,9,4,11,6,1]:[4,11,6,1,8,3,10],flat=major?[5,10,3,8]:[2,7,0,5];
+  const preferred=sharp.includes(t)?NOTES_S:flat.includes(t)?NOTES_F:NOTES;
+  SPELL=preferred.slice();
+  const letters='CDEFGAB',first=letters.indexOf(preferred[t][0]);
+  const scale=major?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10];
+  scale.forEach((iv,i)=>{
+    const pc=(t+iv)%12,letter=letters[(first+i)%7];
+    const delta=(pc-NOTES.indexOf(letter)+18)%12-6;
+    if(Math.abs(delta)<=2)SPELL[pc]=letter+(delta<0?'b':'#').repeat(Math.abs(delta));
+  });
+}
+function parsePitch(name){
+  const m=/^([A-G])([#b♯♭]?)$/.exec(name);
+  if(!m)return -1;
+  return (NOTES.indexOf(m[1])+({'#':1,'♯':1,b:-1,'♭':-1}[m[2]]||0)+12)%12;
+}
 const pcName=r=>(SPELL||NOTES)[r];
 // Calidades de acorde: intervalos en semitonos desde la raíz
 const QUAL = [
@@ -47,14 +63,20 @@ function detectKey(ch){
   for(let t=0;t<12;t++)for(const [mode,P] of [['mayor',KK_MAJ],['menor',KK_MIN]]){
     const rot=P.map((_,i)=>P[(i-t+12)%12]);res.push({tonic:t,mode,score:corr(ch,rot)});}
   res.sort((a,b)=>b.score-a.score);
-  return {...res[0],alt:res[1],ranking:res.slice(0,5)};
+  return {...res[0],alt:res[1],ranking:res.slice(0,5),reliable:res[0].score>0.25&&ch.filter(v=>v>Math.max(...ch)*0.12).length>=3};
 }
 function diatonic(key){ // [grado, familia]
   return key.mode==='mayor'
     ? [[0,'M'],[2,'m'],[4,'m'],[5,'M'],[7,'M'],[9,'m'],[11,'d']]
     : [[0,'m'],[2,'d'],[3,'M'],[5,'m'],[7,'m'],[7,'M'],[8,'M'],[10,'M']];
 }
-function isDiatonic(key,root,q){const d=(root-key.tonic+12)%12,f=QUAL[q].fam;return diatonic(key).some(([g,fa])=>g===d&&fa===f);}
+function isDiatonic(key,root,q){
+  if(!key||q<0)return false;
+  const d=(root-key.tonic+12)%12,Q=QUAL[q],major=key.mode==='mayor';
+  const scale=major?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10];
+  const tones=!major&&d===7&&Q.fam==='M'?[...scale,11]:scale;
+  return diatonic(key).some(([g,f])=>g===d&&f===Q.fam)&&Q.iv.every(iv=>tones.includes((d+iv)%12));
+}
 const ROM_MAJ=['I','bII','II','bIII','III','IV','#IV','V','bVI','VI','bVII','VII'];
 const ROM_MIN=['I','bII','II','III','#III','IV','#IV','V','VI','#VI','VII','#VII'];
 function roman(key,root,q){
@@ -65,7 +87,11 @@ function roman(key,root,q){
   const suf={'':'','m':'','7':'7','maj7':'maj7','m7':'7','dim':'°','sus4':'sus4','m7b5':'ø7'}[Q.s];
   return r+suf;
 }
-const chordName=(root,q,sp)=>q<0?'N.C.':(sp?SOLFEO[pcName(root)]:pcName(root))+QUAL[q].s;
+function noteLabel(root,sp){
+  const name=pcName(root);
+  return sp?(SOLFEO[name]||SOLFEO[name?.[0]]+(name?.slice(1)||'')):name;
+}
+const chordName=(root,q,sp)=>q<0?'N.C.':noteLabel(root,sp)+QUAL[q].s;
 // Tonalidad a partir de los acordes (más fiable que las notas sueltas cuando ya hay acordes):
 // gana la tonalidad que explica más tiempo de música con sus acordes propios y que más tiempo pasa en su tónica.
 function keyFromChords(segs){let tot=0;for(const s of segs)if(s.q>=0)tot+=s.end-s.start;if(tot<20)return null;let best=null;
@@ -73,7 +99,7 @@ function keyFromChords(segs){let tot=0;for(const s of segs)if(s.q>=0)tot+=s.end-
     for(const s of segs){if(s.q<0)continue;const d=s.end-s.start,g=(s.root-t+12)%12,f=QUAL[s.q].fam;
       sc+=d*(isDiatonic(k,s.root,s.q)?1:-0.4);if(g===0&&f===(mode==='mayor'?'M':'m'))sc+=d*0.7;if(g===7&&f==='M')sc+=d*0.2;}
     if(!best||sc>best.sc)best={...k,sc};}
-  return {tonic:best.tonic,mode:best.mode,score:0.9,alt:{tonic:(best.tonic+(best.mode==='mayor'?9:3))%12,mode:best.mode==='mayor'?'menor':'mayor',score:0}};}
+  return {tonic:best.tonic,mode:best.mode,source:'chords',reliable:true,alt:{tonic:(best.tonic+(best.mode==='mayor'?9:3))%12,mode:best.mode==='mayor'?'menor':'mayor',score:0}};}
 
 // ---- Decodificar acordes a partir de rasgos por pulso: plantillas + Viterbi.
 // opt.repeat: suavizado por repetición. Si un pasaje de la canción se parece mucho a otro (estribillo, intro que vuelve…),
@@ -150,8 +176,8 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
   {const o2=new Float64Array(T);let acc=0;for(let t=0;t<T;t++){acc+=on[t];if(t>=mw)acc-=on[t-mw];o2[t]=Math.max(0,on[t]-acc/Math.min(t+1,mw));}
    let m=0,v=0;for(const q of o2)m+=q;m/=T;for(const q of o2)v+=(q-m)**2;const sd=Math.sqrt(v/T)||1;for(let t=0;t<T;t++)on[t]=o2[t]/sd;}
   // Tempo por autocorrelación
-  let best=-1,bestLag=fps/2;
-  for(let lag=Math.floor(60*fps/200);lag<=Math.ceil(60*fps/55);lag++){let s=0;for(let t=0;t+lag<T;t++)s+=on[t]*on[t+lag];s/=(T-lag);
+  let best=0,bestLag=fps/2;
+  for(let lag=Math.floor(60*fps/200);lag<=Math.min(T-1,Math.ceil(60*fps/55));lag++){let s=0;for(let t=0;t+lag<T;t++)s+=on[t]*on[t+lag];s/=(T-lag);
     const bpm=60*fps/lag, w=opt.bpmHint?Math.exp(-0.5*(Math.log2(bpm/opt.bpmHint)/0.15)**2):Math.exp(-0.5*(Math.log2(bpm/(opt.pc||115))/(opt.pw||0.9))**2);if(s*w>best){best=s*w;bestLag=lag;}}
   const bpm=60*fps/bestLag;
   // Pulsos por programación dinámica (Ellis 2007)
@@ -160,7 +186,8 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
     const v=score[q]-(opt.tight||400)*Math.log((t-q)/p)**2;if(v>b){b=v;bi=q;}}score[t]=on[t]+(bi>=0?Math.max(0,b):0);back[t]=b>0?bi:-1;}
   let end=T-1,bv=-Infinity;for(let t=Math.max(0,T-Math.round(p));t<T;t++)if(score[t]>bv){bv=score[t];end=t;}
   let beats=[];for(let t=end;t>=0;t=back[t])beats.push((t*h2+n2/2)/sr);beats.reverse();
-  if(beats.length<4){beats=[];for(let t=0.25;t<dur;t+=0.5)beats.push(t);}
+  const pulseReliable=best>0.12&&beats.length>=4;
+  if(!pulseReliable){beats=[];for(let t=0.25;t<dur;t+=0.5)beats.push(t);}
   // Corrección de fase: los acordes suelen cambiar EN el pulso, no entre pulsos (contratiempo)
   {const nov=t=>{const f=Math.round((t*sr-N/2)/H),w=3;if(f-w<0||f+w>=F)return 0;const a=new Float64Array(12),b=new Float64Array(12);
      for(let j=1;j<=w;j++)for(let i=0;i<12;i++){a[i]+=chroma[(f-j)*12+i];b[i]+=chroma[(f+j-1)*12+i];}return 1-corr(a,b);};
@@ -174,29 +201,33 @@ async function analyze(x,sr,onProgress=()=>{},opt={}){
   let bounds=[0,...beats.filter(b=>b>0.15&&b<dur-0.15),dur];const isOff=new Uint8Array(bounds.length*2);
   // Medios pulsos: un acorde puede entrar "anticipado" en el contratiempo (muy común en pop y música latina)
   if(opt.half){const nb=[0];for(let i=1;i<bounds.length;i++){const a=bounds[i-1],b=bounds[i];if(i>1&&i<bounds.length-1||b-a>0.3){nb.push((a+b)/2);isOff[nb.length-1]=1;}nb.push(b);}bounds=nb;}
-  const frameT=f=>(f*H+N/2)/sr, rmsMax=[...rms].sort((a,b)=>a-b)[Math.floor(F*0.95)]||1;
+  const rmsMax=[...rms].sort((a,b)=>a-b)[Math.floor(F*0.95)]||1;
+  const frameBound=t=>Math.max(0,Math.min(F,Math.ceil((t*sr-N/2)/H)));
   // Rasgos por pulso: notas (c) y bajo (b) promediados dentro de cada pulso
   const bf=[];
   for(let b=0;b+1<bounds.length;b++){
     const c=new Float64Array(12),bs=new Float64Array(12);let e=0,n=0;
-    for(let f=0;f<F;f++){const t=frameT(f);if(t>=bounds[b]&&t<bounds[b+1]){for(let i=0;i<12;i++){c[i]+=chroma[f*12+i];bs[i]+=bass[f*12+i];}e+=rms[f];n++;}}
+    for(let f=frameBound(bounds[b]),end=frameBound(bounds[b+1]);f<end;f++){for(let i=0;i<12;i++){c[i]+=chroma[f*12+i];bs[i]+=bass[f*12+i];}e+=rms[f];n++;}
     if(!n){const f=Math.min(F-1,Math.max(0,Math.round((bounds[b]*sr-N/2)/H)));for(let i=0;i<12;i++){c[i]=chroma[f*12+i];bs[i]=bass[f*12+i];}e=rms[f];n=1;}
     // Directo: las notas de la red (≈12 ms de resolución) se suman sólo dentro de este tramo, sin el emborronado de la ventana FFT
     if(opt.direct&&opt.notes){const {post,fps:nf}=opt.notes,sh=opt.notes.shift||0,P=post.length/88,mix=opt.mix??1;
-      const a=Math.max(0,Math.floor((bounds[b]-sh)*nf)),z=Math.min(P,Math.ceil((bounds[b+1]-sh)*nf));
+      const a=Math.max(0,Math.floor((bounds[b]+sh)*nf)),z=Math.min(P,Math.ceil((bounds[b+1]+sh)*nf));
       const nc=new Float64Array(12),nbs=new Float64Array(12),fc=new Float64Array(12),fb=new Float64Array(12);
       const on_=opt.notes.on,ow=opt.onW||0;for(let i=a;i<z;i++)for(let k=0;k<88;k++){const v=post[i*88+k]+(on_&&ow?ow*on_[i*88+k]:0);if(v<0.05)continue;const m=21+k,pc=m%12;nc[pc]+=v;if(m<=52)nbs[pc]+=v*(1.5-(m-21)/31);}
-      let fn=0;for(let f=0;f<F;f++){const t=frameT(f);if(t>=bounds[b]-opt.direct&&t<bounds[b+1]+opt.direct){for(let i=0;i<12;i++){fc[i]+=chromaF[f*12+i];fb[i]+=bassF[f*12+i];}fn++;}}
+      for(let f=frameBound(bounds[b]-opt.direct),end=frameBound(bounds[b+1]+opt.direct);f<end;f++){for(let i=0;i<12;i++){fc[i]+=chromaF[f*12+i];fb[i]+=bassF[f*12+i];}}
       const M=v=>Math.max(...v)||1,m1=M(nc),m2=M(fc),m3=M(nbs),m4=M(fb);
       for(let i=0;i<12;i++){c[i]=mix*nc[i]/m1+(1-mix)*fc[i]/m2;bs[i]=(m3>1?mix*nbs[i]/m3:0)+(1-mix)*fb[i]/m4;}}
     const cm=Math.max(...c)||1,bm=Math.max(...bs)||1;
     bf.push({s:bounds[b],e:bounds[b+1],off:isOff[b]?1:0,c:Array.from(c,v=>Math.round(v/cm*100)/100),b:Array.from(bs,v=>Math.round(v/bm*100)/100),sil:e/n<rmsMax*0.04});
   }
-  const segs=decodeBeats(bf,key,opt);
+  const segs=decodeBeats(bf,key.reliable?key:null,opt);
   // Compás: elegir en qué pulso caen más cambios de acorde (asumimos 4/4)
-  const cnt=[0,0,0,0];segs.forEach(g=>{const bi=opt.half?bf.slice(0,g.b0).filter(x=>!x.off).length:g.b0;cnt[bi%4]++;});const phase=cnt.indexOf(Math.max(...cnt));
+  const cnt=[0,0,0,0];
+  let cursor=0,beat=0;
+  for(const g of segs){while(cursor<g.b0){if(!bf[cursor].off)beat++;cursor++;}if(g.q>=0)cnt[beat%4]++;}
+  const phase=cnt.indexOf(Math.max(...cnt));
   onProgress(1,'¡Listo!');
-  return {dur,bpm,beats:bounds.slice(1,-1).filter((b,i)=>!isOff[i+1]),phase,key,segs,beatFeat:bf,chroma,chromaHop:H/sr,chromaOff:N/2/sr,frames:F};
+  return {dur,bpm,pulseReliable,beats:bounds.slice(1,-1).filter((b,i)=>!isOff[i+1]),phase,key,segs,beatFeat:bf,chroma,chromaHop:H/sr,chromaOff:N/2/sr,frames:F};
 }
 
 // ---- Canción de demostración sintetizada (para probar sin archivo)
@@ -205,7 +236,7 @@ function demoSong(sr=22050,spec,bpm=96){
   const items=(spec||['C','G','Am','F','C','G','F','C','Am','F','C','G','Dm','G7','C','C']).map(x=>{const [c,b]=x.split(':');return {c,b:+b||4};});
   const prog=items.map(i=>i.c),spb=60/bpm,starts=[];let acc=0;items.forEach(i=>{starts.push(acc);acc+=i.b;});const dur=acc*spb+1;
   const x=new Float32Array(Math.ceil(dur*sr));let seed=7;const rnd=()=>(seed=(seed*1103515245+12345)%2147483648)/2147483648*2-1;
-  const parse=c=>{const m=c.match(/^([A-G][#b]?)(.*)$/);return {root:NOTES.indexOf(m[1]),q:QI[m[2]||'M']};};
+  const parse=c=>{const m=c.match(/^([A-G][#b]?)(.*)$/);return {root:parsePitch(m[1]),q:QI[m[2]||'M']};};
   const hz=m=>440*2**((m-69)/12);
   const tone=(f,t0,len,amp,harm,decay)=>{const i0=Math.floor(t0*sr),n=Math.floor(len*sr);
     for(let i=0;i<n&&i0+i<x.length;i++){const t=i/sr,env=Math.min(1,t/0.01)*Math.exp(-t*decay)*Math.min(1,(len-t)/0.05);
@@ -221,4 +252,4 @@ function demoSong(sr=22050,spec,bpm=96){
   let m=0;for(const v of x)m=Math.max(m,Math.abs(v));for(let i=0;i<x.length;i++)x[i]*=0.8/m;
   return {x,sr,prog,bpm,items};
 }
-if(typeof module!=='undefined')module.exports={decodeBeats,repeatSmooth,keyFromChords,setSpell,analyze,demoSong,chordName,roman,NOTES,QUAL,QI,isDiatonic,detectKey};
+if(typeof module!=='undefined')module.exports={parsePitch,decodeBeats,repeatSmooth,keyFromChords,setSpell,analyze,demoSong,chordName,roman,NOTES,QUAL,QI,isDiatonic,detectKey};
