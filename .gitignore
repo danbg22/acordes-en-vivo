@@ -1,0 +1,5 @@
+tools/bench/node_modules/
+tools/bench/cache/
+tools/bench/hard/
+tools/bench/long/
+tools/bench/bench/

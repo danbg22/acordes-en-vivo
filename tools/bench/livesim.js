@@ -5,10 +5,10 @@ const parse=c=>{const m=c.match(/^([A-G][#b]?)(.*)$/);let r=['C','C#','D','Eb','
 const fam=q=>q<0?'N':C.QUAL[q].fam;
 (async()=>{const agg=[];for(const noise of [0,0.08])for(const m of meta){const pre=`cache/${dir}_${m.name}_n${noise}`;const y=ld(pre+'.y'),post=ld(pre+'.post'),on=ld(pre+'.on'),sr=11025,fps=22050/256;
  // en vivo: retraso de captura desconocido → simulamos que el audio entra 0 s corrido (el ajuste fino lo hace el usuario)
- const song={feat:[],bpm:0,segs:[]};let done=0;const N=y.length;const step=8*sr;
- for(let n=6*sr;;n=Math.min(N,n+step)){const fin=n>=N,W=Math.min(n,75*sr),off=n-W,t0=off/sr;
+ const song={feat:[],bpm:0,segs:[]},cache=process.env.CACHE?{}:null;let done=0;const N=y.length;const step=(+process.env.EVERY||8)*sr,WS=+process.env.WIN||75;
+ for(let n=6*sr;;n=Math.min(N,n+step)){const fin=n>=N;let off=n-Math.min(n,WS*sr);if(process.env.ALIGN||process.env.CACHE)off=Math.floor(off/1024)*1024;const W=n-off,t0=off/sr;if(cache)cache.x0=off;
   const f0=Math.floor(t0*fps),notes={post:post.subarray(f0*88,Math.min(post.length,Math.ceil(n/sr*fps)*88)),on:on.subarray(f0*88,Math.min(on.length,Math.ceil(n/sr*fps)*88)),fps,shift:t0-f0/fps};
-  const A=await C.analyze(y.subarray(off,n),sr,()=>{},Object.assign({notes,mix:0.6,bpmHint:(W/sr>=(+process.env.HM||0)&&song.bpm)||undefined},JSON.parse(process.env.O||'{}')));
+  const A=await C.analyze(y.subarray(off,n),sr,()=>{},Object.assign({notes,mix:0.6,bpmHint:(W/sr>=(+process.env.HM||0)&&song.bpm)||undefined,cache},JSON.parse(process.env.O||'{}')));
   const lo=t0+(off>0?6:0),hi=t0+W/sr-(fin?0:2);
   const nf=A.beatFeat.map(f=>({...f,s:t0+f.s,e:t0+f.e})).filter(f=>f.s>=lo&&f.s<hi);song.feat=song.feat.filter(f=>f.s<lo||f.s>=hi).concat(nf).sort((a,b)=>a.s-b.s);
   if(W/sr<(+process.env.HM||0))song.bpm=A.bpm;else if(!song.bpm||Math.abs(Math.log2(A.bpm/song.bpm))<0.3)song.bpm=song.bpm?song.bpm*0.8+A.bpm*0.2:A.bpm;
