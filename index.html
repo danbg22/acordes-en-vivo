@@ -28,6 +28,17 @@
    <div class="diag"><div class="tabs" id="ltabs"><button class="tab" data-i="guitar">Guitarra</button><button class="tab" data-i="piano">Piano</button><button class="tab" data-i="bass">Bajo</button><button class="tab" data-i="uke">Ukelele</button></div>
     <div class="dgrow"><div id="ldg" class="dg"></div><div class="dgN">Siguiente<div id="ldgN"></div></div></div><p id="ldgNote" class="note"></p></div>
   </div>
+  <div class="lyr" id="lyr" hidden>
+   <div class="lyh"><div class="lyhr"><p id="lySrc" class="sm lysrc"></p><button id="lyOpt" class="btn sb lyopt" aria-expanded="false">Opciones</button></div>
+    <div class="lyctl"><button id="lyFind" class="btn sb">Buscar letra</button><button id="lyPaste" class="btn sb">Pegar o editar</button><button id="lyMark" class="btn sb" aria-pressed="false" hidden>Marcar tiempos</button>
+     <span class="ctl" id="lyOffBox" hidden title="Si la letra va adelantada o atrasada respecto a la canción">Letra <button id="lyOffM" aria-label="Letra antes">−</button><b id="lyOffV">0,0 s</b><button id="lyOffP" aria-label="Letra después">+</button></span>
+     <select id="lyAlt" hidden aria-label="Otras versiones de la letra"></select></div>
+    <p id="lyMsg" class="sm"></p></div>
+   <div id="lyEd" class="lyed" hidden><textarea id="lyTxt" rows="10" placeholder="Pega aquí la letra. Sirve texto normal (una línea por renglón) o formato .lrc: [01:23.45] línea"></textarea>
+    <div class="row"><button id="lySave" class="btn primary sb">Guardar</button><button id="lyCancel" class="btn sb">Cancelar</button><span class="sm">Se guarda sólo en este navegador, para este video.</span></div></div>
+   <div id="lyMarkBar" class="lymark" hidden><button id="lyTap" class="btn primary">Empieza esta línea (Enter)</button><button id="lyUndo" class="btn sb">Deshacer (⌫)</button><button id="lyRestart" class="btn sb">Empezar de nuevo</button><p id="lyMarkInfo" class="sm"></p></div>
+   <div class="lyb" id="lyBody" tabindex="0" aria-label="Letra con acordes" aria-live="off"></div>
+  </div>
  </section>
  <div class="gridw" id="llaneWrap"><div class="cgrid" id="llane"></div><div class="gph"></div></div>
  <section class="band tools" id="ltools" hidden>
@@ -54,6 +65,7 @@
   <span id="btime" class="btime">0:00</span>
   <span class="bch"><b id="bcur">—</b><span class="sm">→</span><span id="bnxt">—</span></span>
   <span class="bsync ctl">Sinc. <button id="bsyncm" aria-label="Antes">−</button><b id="bsyncv">0,0</b><button id="bsyncp" aria-label="Después">+</button></span>
+  <button id="blyr" class="btn blyr" aria-pressed="false" title="Ver la letra con acordes (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11v2H4zm0 5h11v2H4zm0 5h7v2H4zm14-9.5V15a3 3 0 1 0 2 2.8V9h2V6.5z"/></svg><i class="dotS"></i><span>Letra</span></button>
   <button id="blisten" class="btn primary">Escuchar</button>
  </nav>
 </div>
@@ -102,5 +114,6 @@
 <script src="src/instruments.js"></script>
 <script src="src/file-mode.js"></script>
 <script src="src/live.js"></script>
+<script src="src/lyrics.js"></script>
 <script>renderLevels();</script>
 </body></html>
